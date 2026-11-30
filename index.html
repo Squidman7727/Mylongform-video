@@ -1,0 +1,5055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<script>
+/* ChatRip load guard: shows a red banner only if the app fails to start (or errors right after start) */
+(function () {
+  var t0 = Date.now(), shown = false;
+  function banner(msg) {
+    if (shown) return; shown = true;
+    var d = document.createElement("div");
+    d.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:2147483647;background:#7f1d1d;color:#fff;font:13px/1.45 system-ui,sans-serif;padding:10px 12px;";
+    d.innerHTML = "<b>ChatRip problem (build v23):</b> " + msg + ' <button id="crReset" style="margin-left:8px;padding:5px 10px;border-radius:6px;border:0;background:#fff;color:#7f1d1d;font-weight:700">Reset app cache</button>';
+    (document.body || document.documentElement).appendChild(d);
+    d.querySelector("#crReset").onclick = function () {
+      var jobs = [];
+      if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); }));
+      if (window.caches) jobs.push(caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }));
+      Promise.all(jobs).then(function () { location.reload(); });
+    };
+  }
+  window.addEventListener("error", function (e) {
+    if (window.__chatripLoaded && Date.now() - t0 > 4000) return;
+    banner((e.message || "script error") + " (line " + (e.lineno || "?") + ")");
+  });
+  window.addEventListener("load", function () {
+    setTimeout(function () {
+      if (!window.__chatripLoaded) banner("the app script did not finish loading. The index.html on GitHub is probably incomplete or damaged. Re-upload index.html.");
+    }, 1500);
+  });
+})();
+</script>
+<meta name="theme-color" content="#000000">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ChatRip Studio v15 — ChatGPT &amp; Gemini Simulator</title>
+<style>
+  :root {
+    --bg-main: #212121;
+    --bg-pitch: #000000;
+    --bg-panel: #141414;
+    --bg-card: #2a2a2a;
+    --bg-pill: #2f2f2f;
+    --bg-bubble: #2f2f2f;
+    --border-subtle: rgba(255, 255, 255, 0.1);
+    --text-primary: #ececec;
+    --text-secondary: #9b9b9b;
+    --text-muted: #757575;
+    --accent: #10a37f;
+    --accent-hover: #0e8e6e;
+    --gemini-blue: #4b8bff;
+    --danger: #ef4444;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  /* ================= EDITOR VIEW ================= */
+  #editorView {
+    min-height: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 16px 16px 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .top-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 4px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #10a37f, #2563eb);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .brand h1 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #fff;
+  }
+
+  .brand p {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+  }
+
+  .badge-free {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #6ee7b7;
+    background: rgba(16, 163, 127, 0.16);
+    border: 1px solid rgba(16, 163, 127, 0.35);
+    padding: 4px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .card {
+    background: var(--bg-main);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .card-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .card-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .preset-row, .import-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .chip-btn {
+    background: var(--bg-pill);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    padding: 6px 11px;
+    font-size: 0.76rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .chip-btn:hover, .chip-btn.active {
+    background: rgba(16, 163, 127, 0.2);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .chip-btn.accent-outline {
+    border-color: rgba(16, 163, 127, 0.5);
+    color: #6ee7b7;
+  }
+
+  .chip-btn.accent-fill {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .chip-btn.accent-fill:hover {
+    background: var(--accent-hover);
+  }
+
+  .format-hint {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
+  }
+
+  .format-hint code {
+    background: #141414;
+    color: #6ee7b7;
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+  }
+
+  #scriptInput {
+    width: 100%;
+    min-height: 200px;
+    resize: vertical;
+    background: #141414;
+    color: #f3f3f3;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    outline: none;
+  }
+
+  #scriptInput:focus {
+    border-color: var(--accent);
+  }
+
+  .script-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .line-count {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+  }
+
+  .quick-insert-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* Audio Mixer & 1000-SFX Auto-Classifier */
+  .detected-tags-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    background: #141414;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+  }
+
+  .tag-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(255, 255, 255, 0.06);
+    color: #d4d4d4;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .tag-pill.matched {
+    background: rgba(16, 163, 127, 0.18);
+    color: #6ee7b7;
+    border-color: rgba(16, 163, 127, 0.45);
+  }
+
+  .mood-summary {
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 0.73rem;
+    color: var(--text-secondary);
+  }
+
+  .mood-badge {
+    background: #141414;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 3px 8px;
+    color: #e5e5e5;
+    font-size: 0.72rem;
+  }
+
+  .mood-badge strong {
+    color: #6ee7b7;
+  }
+
+  .sfx-search-row {
+    display: none;
+    gap: 8px;
+    align-items: center;
+  }
+
+  #sfxSearchInput {
+    flex: 1;
+    background: #141414;
+    color: #fff;
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    outline: none;
+  }
+
+  .sfx-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .sfx-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: #141414;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 7px 9px;
+    flex-wrap: wrap;
+  }
+
+  .sfx-tag-input {
+    width: 96px;
+    background: var(--bg-main);
+    color: #6ee7b7;
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    padding: 4px 7px;
+    font-size: 0.74rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    outline: none;
+  }
+
+  .sfx-mood-select {
+    background: var(--bg-main);
+    color: #d4d4d4;
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    padding: 4px 6px;
+    font-size: 0.72rem;
+    outline: none;
+  }
+
+  .sfx-fname {
+    flex: 1;
+    min-width: 90px;
+    font-size: 0.73rem;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bgm-box {
+    background: #141414;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .bgm-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .bgm-name {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 240px;
+  }
+
+  /* Saved Skits Library */
+  .save-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  #skitNameInput {
+    flex: 1;
+    background: #141414;
+    color: #fff;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 8px 11px;
+    font-size: 0.82rem;
+    outline: none;
+  }
+
+  #skitNameInput:focus {
+    border-color: var(--accent);
+  }
+
+  .saved-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .saved-item {
+    display: inline-flex;
+    align-items: center;
+    background: #141414;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .saved-load-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    padding: 6px 10px;
+    font-size: 0.76rem;
+    cursor: pointer;
+  }
+
+  .saved-load-btn:hover {
+    color: #6ee7b7;
+  }
+
+  .saved-del-btn {
+    background: transparent;
+    border: none;
+    border-left: 1px solid var(--border-subtle);
+    color: #9b9b9b;
+    padding: 6px 8px;
+    font-size: 0.74rem;
+    cursor: pointer;
+  }
+
+  .saved-del-btn:hover {
+    color: #fca5a5;
+  }
+
+  .empty-saved {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  /* Settings Grid */
+  .settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+  }
+
+  .voice-box {
+    background: #141414;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .voice-box-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .voice-box-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  .voice-select {
+    width: 100%;
+    background: var(--bg-main);
+    color: #ececec;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 0.78rem;
+    outline: none;
+  }
+
+  .voice-select:focus {
+    border-color: var(--accent);
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .control-label {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .control-label strong {
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .segmented {
+    display: flex;
+    background: #141414;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 3px;
+  }
+
+  .seg-btn {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 7px 8px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+
+  .seg-btn.active {
+    background: var(--bg-pill);
+    color: #fff;
+  }
+
+  .seg-btn.gemini-active {
+    background: rgba(75, 139, 255, 0.25);
+    color: #93c5fd;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #141414;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 8px 11px;
+    font-size: 0.78rem;
+  }
+
+  .switch {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .slider-pill {
+    position: absolute;
+    inset: 0;
+    background: #3a3a3a;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .slider-pill::before {
+    content: "";
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    left: 3px;
+    top: 3px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.2s;
+  }
+
+  .switch input:checked + .slider-pill {
+    background: var(--accent);
+  }
+
+  .switch input:checked + .slider-pill::before {
+    transform: translateX(18px);
+  }
+
+  /* Sticky Bottom Action Bar */
+  .sticky-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(20, 20, 20, 0.94);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border-subtle);
+    padding: 12px 16px;
+    z-index: 20;
+  }
+
+  .sticky-inner {
+    max-width: 760px;
+    margin: 0 auto;
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn-primary {
+    flex: 1;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    padding: 13px 18px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background 0.15s, transform 0.1s;
+  }
+
+  .btn-primary:hover {
+    background: var(--accent-hover);
+  }
+
+  .btn-primary:active {
+    transform: scale(0.985);
+  }
+
+  .btn-secondary {
+    background: var(--bg-pill);
+    color: #fff;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 13px 14px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  /* ================= STAGE / RECORDING VIEW ================= */
+  #stageView {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--bg-main);
+    color: var(--text-primary);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* Exact ChatGPT Pitch Black (matches screenshot 12050.jpg) */
+  #stageView.pitch-dark {
+    background: #000000;
+  }
+
+  /* Exact Gemini Deep Midnight Gradient (matches screenshot 12051.jpg) */
+  #stageView.bot-gemini {
+    background: linear-gradient(180deg, #000000 0%, #000000 58%, #070d24 100%);
+  }
+
+  #stageView.bot-grok {
+    background: #000000;
+  }
+
+  #stageView.bot-grok .pill-voice-wave {
+    display: none;
+  }
+
+  #stageView.bot-grok .pill-send {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  /* Clean 2D Zoom Cinema Stage (Zero 3D / Zero Tilt) */
+  #stageCamera {
+    overflow: hidden;
+  }
+
+  #cinemaContainer {
+    display: none;
+    width: 100%;
+    height: 100%;
+    max-width: 820px;
+    margin: 0 auto;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 12px 18px 16px;
+    will-change: transform;
+    transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Meme Image Library & Scene Picker Styles */
+  .meme-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+
+  .meme-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    position: relative;
+  }
+
+  .meme-thumb {
+    width: 100%;
+    height: 76px;
+    object-fit: cover;
+    border-radius: 7px;
+    background: #000;
+  }
+
+  .meme-name {
+    font-size: 0.68rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .meme-card-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .meme-mood-sel {
+    flex: 1;
+    min-width: 0;
+    background: #0c0c0e;
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.68rem;
+    padding: 3px 4px;
+  }
+
+  .meme-del-btn {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+    border: none;
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-size: 0.68rem;
+    cursor: pointer;
+  }
+
+  .missing-memes-box {
+    display: none;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-top: 8px;
+    font-size: 0.78rem;
+    color: #fcd34d;
+    line-height: 1.45;
+  }
+
+  .missing-memes-box strong {
+    display: block;
+    margin-bottom: 4px;
+    color: #fbbf24;
+  }
+
+  .missing-memes-list {
+    margin: 4px 0 0 16px;
+    padding: 0;
+    color: #fde68a;
+  }
+
+  .scene-assign-wrap {
+    margin-top: 10px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+
+  .scene-assign-list {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+    max-height: 230px;
+    overflow-y: auto;
+  }
+
+  .scene-assign-list.open {
+    display: flex;
+  }
+
+  .scene-assign-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 0.76rem;
+  }
+
+  .scene-assign-text {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-primary);
+  }
+
+  .scene-assign-select {
+    max-width: 150px;
+    background: #0c0c0e;
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.72rem;
+    padding: 4px 6px;
+  }
+
+  /* Live DOM Meme Overlay */
+  #memeOverlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 62;
+    pointer-events: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.55);
+  }
+
+  #memeOverlay.show {
+    display: flex;
+  }
+
+  #memeOverlayImg {
+    max-width: 72vw;
+    max-height: 62vh;
+    border-radius: 16px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85);
+    border: 2px solid rgba(255, 255, 255, 0.16);
+    transform: scale(0.86);
+    opacity: 0;
+    transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.15s ease;
+  }
+
+  #memeOverlay.show #memeOverlayImg {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+
+
+  #cinemaContainer.cam-snap {
+    transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), filter 0.18s ease;
+  }
+
+  #cinemaContainer.cam-creep {
+    transition: transform 2.2s linear, filter 0.7s ease;
+  }
+
+  #cinemaContainer.cam-pan {
+    transition: transform 0.22s ease-out;
+  }
+
+  #cinemaContainer.fx-sad {
+    filter: saturate(0.12) contrast(1.12) brightness(0.84);
+  }
+
+  #cinemaContainer.cam-shake {
+    animation: cinemaShake 0.24s ease-out;
+  }
+
+  #cinemaContainer.follow-stable #cinemaThinkingDot { display: block !important; }
+  #cinemaContainer.follow-stable .cgpt-app-topbar { opacity: 0; pointer-events: none; }
+  #cinemaContainer.follow-stable .cgpt-disclaimer { font-size: 0.68rem; margin-top: 2px; opacity: 0.72; }
+  #cinemaContainer.follow-stable .cgpt-input-pill { min-height: 52px; padding: 10px 14px 10px 16px; }
+  #cinemaContainer.follow-stable .pill-text-wrap { font-size: 1.05rem; line-height: 1.32; }
+  #cinemaContainer.follow-stable .cinema-bot-text { font-size: 1.12rem; line-height: 1.42; }
+  #cinemaContainer.follow-stable .gpt-stream-dot { width: 0; margin-left: 0; position: relative; overflow: visible; }
+  #cinemaContainer.follow-stable .gpt-stream-dot::after {
+    content: ""; position: absolute; left: 6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: inherit;
+  }
+  mark.hl {
+    background: #ff2d87;
+    color: #ffffff;
+    border-radius: 0.22em;
+    padding: 0 0.16em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    animation: hlFlash 0.4s ease-out;
+  }
+  @keyframes hlFlash {
+    0%   { background: #ffffff; color: #ff2d87; }
+    100% { background: #ff2d87; color: #ffffff; }
+  }
+
+  @keyframes cinemaShake {
+    0%   { filter: brightness(1.06); }
+    20%  { margin-left: -7px; margin-top: 4px; }
+    40%  { margin-left: 7px; margin-top: -4px; }
+    60%  { margin-left: -5px; margin-top: -3px; }
+    80%  { margin-left: 4px; margin-top: 3px; }
+    100% { margin-left: 0; margin-top: 0; filter: brightness(1); }
+  }
+
+  .cinema-chat-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 20px;
+    padding: 12px 6px;
+    overflow: hidden;
+  }
+
+  .cinema-user-row {
+    display: flex;
+    justify-content: flex-end;
+    min-height: 44px;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+
+  .cinema-user-row.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .cinema-user-bubble {
+    background: #1d4ed8;
+    color: #ffffff;
+    padding: 10px 16px;
+    border-radius: 22px;
+    max-width: 78%;
+    font-size: clamp(0.95rem, 2.8vw, 1.12rem);
+    line-height: 1.4;
+    word-break: break-word;
+  }
+
+  #stageView.bot-gemini .cinema-user-bubble,
+  #stageView.bot-grok .cinema-user-bubble {
+    background: #22242c;
+  }
+
+  .cinema-bot-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 92px;
+    padding-left: 4px;
+  }
+
+  .cinema-bot-text {
+    font-size: clamp(1.12rem, 3.6vw, 1.42rem);
+    line-height: 1.46;
+    color: #f3f3f3;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .cinema-input-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 6px;
+  }
+
+  /* Gemini Rainbow Arc Spinner (exact match to reference video 01:09) */
+  .gemini-ring-wrap {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .gemini-ring-wrap.active {
+    display: inline-flex;
+  }
+
+  .gemini-arc-svg {
+    position: absolute;
+    inset: 0;
+    width: 30px;
+    height: 30px;
+    animation: spinArc 1.05s linear infinite;
+  }
+
+  @keyframes spinArc {
+    to { transform: rotate(360deg); }
+  }
+
+  /* Grok 3x3 Pulsing Dot Grid (exact match to reference video 03:22) */
+  .grok-grid {
+    display: none;
+    grid-template-columns: repeat(3, 5px);
+    gap: 3px;
+    padding: 4px 0;
+  }
+
+  .grok-grid.active {
+    display: inline-grid;
+  }
+
+  .grok-grid span {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #d4d4d4;
+    animation: grokPulse 0.9s infinite ease-in-out;
+  }
+
+  .grok-grid span:nth-child(2n) { animation-delay: 0.15s; }
+  .grok-grid span:nth-child(3n) { animation-delay: 0.3s; }
+
+  @keyframes grokPulse {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 1; }
+  }
+
+  .grok-meta {
+    font-size: 0.74rem;
+    color: #8e9099;
+    margin-left: 6px;
+    display: none;
+  }
+
+  #stageView.bot-grok .grok-meta {
+    display: inline;
+  }
+
+  #stageCamera {
+    width: 100%;
+    height: 100%;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: center center;
+  }
+
+  #stageCamera.fx-zoom {
+    transform: scale(1.11);
+  }
+
+  #stageCamera.fx-shake {
+    animation: microShake 0.24s ease-out;
+  }
+
+  @keyframes microShake {
+    0%   { transform: scale(1.11) translate(0, 0); }
+    20%  { transform: scale(1.12) translate(-7px, 4px); }
+    40%  { transform: scale(1.12) translate(7px, -4px); }
+    60%  { transform: scale(1.11) translate(-5px, -3px); }
+    80%  { transform: scale(1.11) translate(4px, 3px); }
+    100% { transform: scale(1.11) translate(0, 0); }
+  }
+
+  #alertVignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 65;
+    opacity: 0;
+    background: radial-gradient(circle, transparent 48%, rgba(220, 38, 38, 0.42) 100%);
+    transition: opacity 0.18s ease;
+  }
+
+  #alertVignette.flash {
+    opacity: 1;
+  }
+
+  #countdownOverlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.88);
+    z-index: 80;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: center;
+    padding: 20px;
+  }
+
+  #countdownNumber {
+    font-size: 4.5rem;
+    font-weight: 800;
+    color: #fff;
+    line-height: 1;
+  }
+
+  .countdown-sub {
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+  }
+
+  #studioContainer {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  #sceneUser {
+    display: none;
+    width: 100%;
+    max-width: 720px;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  /* Exact Mobile Input Pill for ChatGPT & Gemini */
+  .cgpt-input-pill {
+    width: 100%;
+    min-height: 60px;
+    background: #1f1f1f;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 32px;
+    padding: 12px 14px 12px 18px;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+  }
+
+  #stageView.bot-gemini .cgpt-input-pill {
+    background: #1a1b1f;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 14px 18px;
+  }
+
+  .pill-plus {
+    width: 24px;
+    height: 24px;
+    color: #e5e5e5;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pill-text-wrap {
+    flex: 1;
+    font-size: clamp(1.12rem, 3.8vw, 1.45rem);
+    line-height: 1.35;
+    color: #ffffff;
+    word-break: break-word;
+    min-height: 1.35em;
+  }
+
+  .pill-placeholder {
+    color: #8b8d94;
+  }
+
+  .typing-cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1.15em;
+    background: #ffffff;
+    vertical-align: -0.15em;
+    margin-left: 1px;
+    animation: blinkCursor 0.85s steps(1) infinite;
+  }
+
+  @keyframes blinkCursor {
+    0%, 55% { opacity: 1; }
+    56%, 100% { opacity: 0; }
+  }
+
+  .pill-right-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .pill-mic {
+    width: 24px;
+    height: 24px;
+    color: #c7c9d1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ChatGPT's exact blue circular waveform button (matches 12050.jpg) */
+  .pill-voice-wave {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #2563eb;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.12s, background 0.15s;
+  }
+
+  #stageView.bot-gemini .pill-voice-wave {
+    display: none;
+  }
+
+  .pill-send {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #111;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: transform 0.12s;
+  }
+
+  #stageView.bot-gemini .pill-send {
+    background: #3b82f6;
+    color: #ffffff;
+  }
+
+  .pill-send.ready {
+    display: flex;
+  }
+
+  .pill-send.pressed {
+    transform: scale(0.86);
+  }
+
+  .cgpt-disclaimer {
+    font-size: clamp(0.7rem, 2.2vw, 0.82rem);
+    color: #7c7e85;
+    text-align: center;
+  }
+
+  /* Bot Reply Scene */
+  #sceneGpt {
+    display: none;
+    width: 100%;
+    max-width: 700px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 0 8px;
+  }
+
+  .bot-reply-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .thinking-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ececec;
+    animation: pulseDot 1.1s ease-in-out infinite;
+  }
+
+  @keyframes pulseDot {
+    0%, 100% { transform: scale(0.78); opacity: 0.55; }
+    50% { transform: scale(1.12); opacity: 1; }
+  }
+
+  /* Gemini Sparkle Indicator */
+  .gemini-sparkle {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    margin-top: 4px;
+    display: none;
+  }
+
+  #stageView.bot-gemini .gemini-sparkle {
+    display: block;
+  }
+
+  .gemini-sparkle.spinning {
+    animation: spinSparkle 1.3s linear infinite;
+  }
+
+  @keyframes spinSparkle {
+    0% { transform: rotate(0deg) scale(0.92); }
+    50% { transform: rotate(180deg) scale(1.12); }
+    100% { transform: rotate(360deg) scale(0.92); }
+  }
+
+  .gpt-reply-text {
+    flex: 1;
+    font-size: clamp(1.25rem, 4.2vw, 1.65rem);
+    line-height: 1.48;
+    color: #ececec;
+    font-weight: 400;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .gpt-stream-dot {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #ececec;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  #stageView.bot-gemini .gpt-stream-dot {
+    background: #60a5fa;
+  }
+
+  .gpt-action-icons {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: #9e9fa8;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    margin-top: 2px;
+  }
+
+  #stageView.bot-gemini .gpt-action-icons {
+    padding-left: 36px;
+  }
+
+  .gpt-action-icons.visible {
+    opacity: 1;
+  }
+
+  .gpt-action-icons svg {
+    width: 19px;
+    height: 19px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  #sceneTitle {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: #000000;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    text-align: center;
+  }
+
+  #titleCardText {
+    font-size: clamp(1.5rem, 6vw, 2.6rem);
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.35;
+    max-width: 680px;
+    white-space: pre-wrap;
+  }
+
+  /* ===== FULL THREAD MODE (Clean ChatGPT & Gemini Mobile UI, NO personal icons) ===== */
+  #threadContainer {
+    display: none;
+    width: 100%;
+    height: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    flex-direction: column;
+  }
+
+  .cgpt-app-topbar {
+    height: 54px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #ececec;
+    flex-shrink: 0;
+  }
+
+  .topbar-circle-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #e5e5e5;
+  }
+
+  #stageView.bot-gemini .topbar-circle-icon {
+    background: transparent;
+  }
+
+  .cgpt-model-label {
+    font-size: 1.02rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #ececec;
+  }
+
+  .cgpt-model-label span {
+    color: #8e9099;
+    font-weight: 500;
+  }
+
+  .thread-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 18px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    scroll-behavior: smooth;
+  }
+
+  .msg-row-user {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .msg-bubble-user {
+    background: #232326;
+    color: #ececec;
+    padding: 11px 16px;
+    border-radius: 22px;
+    max-width: 82%;
+    font-size: 1rem;
+    line-height: 1.45;
+    word-break: break-word;
+  }
+
+  #stageView.bot-gemini .msg-bubble-user {
+    background: #1e2333;
+    border-radius: 20px 20px 4px 20px;
+  }
+
+  .msg-row-gpt {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    max-width: 94%;
+  }
+
+  .msg-text-gpt {
+    color: #ececec;
+    font-size: 1rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .thread-input-bar {
+    padding: 10px 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .thread-input-bar .cgpt-input-pill {
+    min-height: 52px;
+    padding: 9px 12px 9px 16px;
+  }
+
+  .thread-input-bar .pill-text-wrap {
+    font-size: 0.98rem;
+  }
+
+  /* ===== FLOATING HUD ===== */
+  #stageHud {
+    position: fixed;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 15, 15, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+
+  #stageHud.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .hud-btn {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .hud-btn.exit {
+    background: rgba(239, 68, 68, 0.25);
+    color: #fca5a5;
+  }
+
+  .hud-progress {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+
+  #hudCornerTrigger {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.04);
+    border: none;
+    color: rgba(255, 255, 255, 0.2);
+    font-size: 0.9rem;
+    cursor: pointer;
+    z-index: 85;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #tapPromptPill {
+    display: none;
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.55);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    pointer-events: none;
+    z-index: 70;
+  }
+
+  #toast {
+    position: fixed;
+    bottom: 84px;
+    left: 50%;
+    transform: translateX(-50%) translateY(16px);
+    background: #111;
+    color: #fff;
+    border: 1px solid var(--border-subtle);
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-size: 0.82rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 100;
+  }
+
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+
+  <!-- ================= EDITOR VIEW ================= -->
+  <main id="editorView">
+    <header class="top-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+        </div>
+        <div>
+          <h1>ChatRip Studio v15</h1>
+          <p>ChatGPT &amp; Gemini Fakebot + 1000-SFX Auto-Picker</p>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;"><button type="button" id="btnInstallPwa" class="chip-btn accent-fill" style="display:none;padding:5px 10px;font-size:0.74rem;">Install App</button><span class="badge-free">Fast Screen-Rec v15</span></div>
+    </header>
+
+    <!-- 1. Script Card -->
+    <section class="card">
+      <div class="card-title-row">
+        <span class="card-title">1. Import or Write Your Script</span>
+        <div class="import-row">
+          <button type="button" class="chip-btn accent-outline" id="btnPasteScript">Paste Script</button>
+          <button type="button" class="chip-btn accent-outline" id="btnImportFile">Import .txt</button>
+          <button type="button" class="chip-btn" id="btnExportFile">Export .txt</button>
+          <input type="file" id="fileImportInput" accept=".txt,.md,.json,text/plain" style="display:none;">
+        </div>
+      </div>
+
+      <div class="preset-row">
+        <button type="button" class="chip-btn active" data-preset="dance">Dance Skit</button>
+        <button type="button" class="chip-btn" data-preset="adopted">Adopted Skit</button>
+        <button type="button" class="chip-btn" data-preset="roast">Roast Skit</button>
+      </div>
+
+      <p class="format-hint">
+        Use <code>Me:</code>, <code>GPT:</code> or <code>Gemini:</code>, <code>Title:</code>, and <code>[sfx:name]</code>. Tip: switch between ChatGPT &amp; Gemini in Section 5—or mid-script with <code>[bot:gemini]</code> / <code>[bot:chatgpt]</code>!
+      </p>
+
+      <textarea id="scriptInput" spellcheck="false" aria-label="Skit script editor"></textarea>
+
+      <div class="script-footer">
+        <span id="lineCount" class="line-count">0 turns ready</span>
+        <div class="quick-insert-row">
+          <button type="button" class="chip-btn" id="btnAddMe">+ Me:</button>
+          <button type="button" class="chip-btn" id="btnAddGpt">+ GPT:</button>
+          <button type="button" class="chip-btn" id="btnAddTitle">+ Title:</button>
+          <button type="button" class="chip-btn" id="btnAddSfxTag">+ [sfx:]</button>
+          <button type="button" class="chip-btn" id="btnClear">Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Smart 1000-SFX Auto-Classifier & BGM Mixer -->
+    <section class="card">
+      <div class="card-title-row">
+        <span class="card-title">2. Smart Meme SFX &amp; BGM Mixer</span>
+        <div class="import-row">
+          <button type="button" class="chip-btn accent-fill" id="btnAutoPickSfx">Auto-Pick Wise SFX</button>
+          <button type="button" class="chip-btn accent-outline" id="btnUploadSfx">+ Upload Meme SFX</button>
+          <button type="button" class="chip-btn" id="btnStripSfxTags">Clear Tags</button>
+          <input type="file" id="sfxUploadInput" accept="audio/*,.mp3,.wav,.ogg,.m4a" multiple style="display:none;">
+        </div>
+      </div>
+
+      <div id="detectedTagsBar" class="detected-tags-bar">
+        <span>SFX tags in script:</span>
+      </div>
+
+      <div id="moodSummary" class="mood-summary"></div>
+
+      <div id="sfxSearchRow" class="sfx-search-row">
+        <input type="text" id="sfxSearchInput" placeholder="Search uploaded SFX by filename or mood..." aria-label="Search uploaded SFX">
+        <button type="button" class="chip-btn" id="btnClearAllSfx">Clear SFX</button>
+      </div>
+
+      <div id="sfxList" class="sfx-list"></div>
+
+      <div class="bgm-box">
+        <div class="bgm-top">
+          <div>
+            <div class="voice-box-title">Background Music (BGM)</div>
+            <div id="bgmFileName" class="bgm-name">No BGM uploaded yet</div>
+          </div>
+          <div class="import-row">
+            <button type="button" class="chip-btn accent-outline" id="btnUploadBgm">Upload BGM</button>
+            <button type="button" class="chip-btn" id="btnTestBgm" style="display:none;">Test</button>
+            <button type="button" class="chip-btn" id="btnRemoveBgm" style="display:none;">Remove</button>
+            <input type="file" id="bgmUploadInput" accept="audio/*,.mp3,.wav,.ogg,.m4a" style="display:none;">
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="control-group">
+            <label class="control-label" for="bgmVol">
+              <span>BGM Volume (stays low)</span>
+              <strong id="bgmVolVal">15%</strong>
+            </label>
+            <input type="range" id="bgmVol" min="0" max="100" value="15">
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="sfxVol">
+              <span>Meme SFX Volume (Auto-Leveled)</span>
+              <strong id="sfxVolVal">72%</strong>
+            </label>
+            <input type="range" id="sfxVol" min="10" max="100" value="72">
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="sfxMaxDur">
+              <span>Auto-Trim Long SFX (Fade Out)</span>
+              <strong id="sfxMaxDurVal">2.2 s</strong>
+            </label>
+            <input type="range" id="sfxMaxDur" min="1.0" max="5.0" step="0.2" value="2.2">
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="keyVol">
+              <span>Keyboard Click Volume</span>
+              <strong id="keyVolVal">45%</strong>
+            </label>
+            <input type="range" id="keyVol" min="0" max="100" value="45">
+          </div>
+
+          <div class="toggle-row">
+            <span>Dramatic BGM Cut on Big SFX</span>
+            <label class="switch">
+              <input type="checkbox" id="duckBgmToggle" checked>
+              <span class="slider-pill"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2B. Adaptive Meme Images & Scene Matcher -->
+    <section class="card">
+      <div class="card-title-row">
+        <span class="card-title">2B. Adaptive Meme Images &amp; Scenes</span>
+        <div class="import-row">
+          <button type="button" class="chip-btn accent-fill" id="btnAutoMatchMemes">Auto-Match Memes</button>
+          <button type="button" class="chip-btn accent-outline" id="btnUploadMemes">+ Upload Meme Images</button>
+          <button type="button" class="chip-btn" id="btnStripImgTags">Clear Img Tags</button>
+          <input type="file" id="memeUploadInput" accept="image/*" multiple style="display:none;">
+        </div>
+      </div>
+
+      <p class="format-hint">
+        Upload random meme pics — ChatRip analyzes filenames &amp; visual mood to match your dialogue automatically, or tells you which meme pics to download. Use <code>[img:tag]</code> together with <code>[sfx:tag]</code> or separately!
+      </p>
+
+      <div class="control-group" style="margin-top:6px;">
+        <span class="control-label">Meme Image &amp; SFX Pairing Mode</span>
+        <div class="segmented" role="group" aria-label="Meme pairing mode">
+          <button type="button" class="seg-btn active" data-setting="memePairMode" data-value="both">SFX + Meme Together</button>
+          <button type="button" class="seg-btn" data-setting="memePairMode" data-value="separate">Separate / Independent</button>
+        </div>
+      </div>
+
+      <div id="memeMoodSummary" class="mood-summary" style="margin-top:8px;"></div>
+      <div id="memeGrid" class="meme-grid"></div>
+      <div id="missingMemesBox" class="missing-memes-box"></div>
+
+      <div class="scene-assign-wrap">
+        <div class="card-title-row" style="margin-bottom:0;">
+          <span class="control-label" style="margin:0;">Manual Scene-by-Scene Meme Picker</span>
+          <button type="button" class="chip-btn" id="btnToggleSceneAssign">Show Scenes</button>
+        </div>
+        <div id="sceneAssignList" class="scene-assign-list"></div>
+      </div>
+    </section>
+
+    <!-- 3. Optional Two-Voice Auto-Speak Card -->
+    <section class="card">
+      <div class="card-title-row">
+        <span class="card-title">3. Optional Two-Voice Auto-Speak</span>
+        <label class="switch" aria-label="Enable Two-Voice Auto-Speak">
+          <input type="checkbox" id="voiceoverToggle">
+          <span class="slider-pill"></span>
+        </label>
+      </div>
+
+      <p class="format-hint">
+        Leave <strong>OFF</strong> for pure viral text + Meme SFX + BGM videos, or turn <strong>ON</strong> to auto-voice both sides with emoji skipping.
+      </p>
+
+      <div class="preset-row">
+        <span style="font-size:0.74rem; color:var(--text-secondary);">Bot Funny Presets:</span>
+        <button type="button" class="chip-btn active" data-vpreset="sassy">Sassy High</button>
+        <button type="button" class="chip-btn" data-vpreset="chipmunk">Chipmunk</button>
+        <button type="button" class="chip-btn" data-vpreset="deep">Deep Bot</button>
+        <button type="button" class="chip-btn" data-vpreset="normal">Normal</button>
+      </div>
+
+      <div class="settings-grid" id="voiceSettingsGrid" style="opacity:0.45;">
+        <div class="voice-box">
+          <div class="voice-box-header">
+            <span class="voice-box-title">Me (Your Voice)</span>
+            <button type="button" class="chip-btn accent-outline" id="btnTestMeVoice">Test Me</button>
+          </div>
+          <select id="meVoiceSelect" class="voice-select" aria-label="Select voice for Me"></select>
+          <div class="control-group">
+            <label class="control-label" for="mePitch">
+              <span>Pitch</span>
+              <strong id="mePitchVal">0.95</strong>
+            </label>
+            <input type="range" id="mePitch" min="0.5" max="2.0" step="0.05" value="0.95">
+          </div>
+          <div class="control-group">
+            <label class="control-label" for="meRate">
+              <span>Speed</span>
+              <strong id="meRateVal">1.05x</strong>
+            </label>
+            <input type="range" id="meRate" min="0.7" max="1.6" step="0.05" value="1.05">
+          </div>
+        </div>
+
+        <div class="voice-box">
+          <div class="voice-box-header">
+            <span class="voice-box-title">AI Bot Voice</span>
+            <button type="button" class="chip-btn accent-outline" id="btnTestGptVoice">Test GPT</button>
+          </div>
+          <select id="gptVoiceSelect" class="voice-select" aria-label="Select voice for AI Bot"></select>
+          <div class="control-group">
+            <label class="control-label" for="gptPitch">
+              <span>Pitch</span>
+              <strong id="gptPitchVal">1.35</strong>
+            </label>
+            <input type="range" id="gptPitch" min="0.5" max="2.0" step="0.05" value="1.35">
+          </div>
+          <div class="control-group">
+            <label class="control-label" for="gptRate">
+              <span>Speed</span>
+              <strong id="gptRateVal">1.15x</strong>
+            </label>
+            <input type="range" id="gptRate" min="0.7" max="1.6" step="0.05" value="1.15">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. My Saved Skits Library -->
+    <section class="card">
+      <div class="card-title-row">
+        <span class="card-title">4. My Saved Skits</span>
+      </div>
+      <div class="save-row">
+        <input type="text" id="skitNameInput" placeholder="Name this skit (e.g., Ep 2 - Gemini Roast)" maxlength="40" aria-label="Skit name">
+        <button type="button" class="chip-btn accent-outline" id="btnSaveSkit">Save Skit</button>
+      </div>
+      <div id="savedList" class="saved-list"></div>
+    </section>
+
+    <!-- 5. AI Bot Interface, Camera & Pro Edit FX -->
+    <section class="card">
+      <div class="card-title-row">
+        <span class="card-title">5. AI Interface, Camera &amp; Pro Edit FX</span>
+      </div>
+
+      <div class="settings-grid">
+        <div class="control-group">
+          <span class="control-label">AI Fakebot Interface</span>
+          <div class="segmented" role="group" aria-label="AI fakebot interface">
+            <button type="button" class="seg-btn active" data-setting="bot" data-value="chatgpt">ChatGPT UI</button>
+            <button type="button" class="seg-btn" data-setting="bot" data-value="gemini">Gemini UI</button>
+            <button type="button" class="seg-btn" data-setting="bot" data-value="grok">Grok UI</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Camera Style</span>
+          <div class="segmented" role="group" aria-label="Camera style">
+            <button type="button" class="seg-btn active" data-setting="camera" data-value="follow">Viral Follow-Cam</button>
+            <button type="button" class="seg-btn" data-setting="camera" data-value="cinema">Adaptive Cinema</button>
+            <button type="button" class="seg-btn" data-setting="camera" data-value="studio">Zoomed-In Skit</button>
+            <button type="button" class="seg-btn" data-setting="camera" data-value="thread">Full Chat</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Viral Cam Text Size</span>
+          <div class="segmented" role="group" aria-label="Viral cam text size">
+            <button type="button" class="seg-btn" data-setting="camText" data-value="0.75">Small</button>
+            <button type="button" class="seg-btn active" data-setting="camText" data-value="1">Normal</button>
+            <button type="button" class="seg-btn" data-setting="camText" data-value="1.3">Large</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Typing → Chat Switch</span>
+          <div class="segmented" role="group" aria-label="Shot transition">
+            <button type="button" class="seg-btn active" data-setting="shotTransition" data-value="cut">Instant Cut (No Cam Move)</button>
+            <button type="button" class="seg-btn" data-setting="shotTransition" data-value="zoomout">Smooth Zoom-Out</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Dark Theme</span>
+          <div class="segmented" role="group" aria-label="Dark theme">
+            <button type="button" class="seg-btn active" data-setting="theme" data-value="pitch">Pitch Black</button>
+            <button type="button" class="seg-btn" data-setting="theme" data-value="classic">Classic Dark</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Playback Mode</span>
+          <div class="segmented" role="group" aria-label="Playback mode">
+            <button type="button" class="seg-btn active" data-setting="mode" data-value="auto">Auto-Play</button>
+            <button type="button" class="seg-btn" data-setting="mode" data-value="tap">Tap Next</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="typingSpeed">
+            <span>Typing Speed</span>
+            <strong id="typingSpeedVal">18 chars/s</strong>
+          </label>
+          <input type="range" id="typingSpeed" min="8" max="40" value="18">
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="thinkTime">
+            <span>Thinking Delay</span>
+            <strong id="thinkTimeVal">1.0 s</strong>
+          </label>
+          <input type="range" id="thinkTime" min="0.4" max="3.0" step="0.1" value="1.0">
+        </div>
+
+        <div class="control-group">
+          <label class="control-label" for="pauseTime">
+            <span>Pause After Reply</span>
+            <strong id="pauseTimeVal">2.0 s</strong>
+          </label>
+          <input type="range" id="pauseTime" min="0.4" max="5.0" step="0.2" value="2.0">
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="toggle-row">
+          <span>Pro Edit FX (Zoom + Shake)</span>
+          <label class="switch">
+            <input type="checkbox" id="proFxToggle" checked>
+            <span class="slider-pill"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <span>Dark Ambient Bass Bed</span>
+          <label class="switch">
+            <input type="checkbox" id="bedToggle" checked>
+            <span class="slider-pill"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <span>Human Typing (Typos + Hesitation)</span>
+          <label class="switch">
+            <input type="checkbox" id="typoToggle" checked>
+            <span class="slider-pill"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <span>Mechanical Keyboard SFX</span>
+          <label class="switch">
+            <input type="checkbox" id="sfxToggle" checked>
+            <span class="slider-pill"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <span>3-Second Record Countdown</span>
+          <label class="switch">
+            <input type="checkbox" id="countdownToggle" checked>
+            <span class="slider-pill"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <span>Auto Fullscreen on Play</span>
+          <label class="switch">
+            <input type="checkbox" id="fullscreenToggle" checked>
+            <span class="slider-pill"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <span>Hide "Tap Next" Hint</span>
+          <label class="switch">
+            <input type="checkbox" id="cleanTapToggle">
+            <span class="slider-pill"></span>
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sticky Bottom Play Bar -->
+  <div class="sticky-bar" id="stickyBar">
+    <div class="sticky-inner">
+      <button type="button" class="btn-secondary" id="btnPreviewNoCountdown">Quick Test</button>
+      <button type="button" class="btn-primary" id="btnStartRecord">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        Play &amp; Record
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= STAGE / RECORDING VIEW ================= -->
+  <section id="stageView" aria-label="Simulator playback stage">
+    <div id="alertVignette"></div>
+    <div id="memeOverlay" aria-hidden="true">
+      <img id="memeOverlayImg" alt="Meme reaction">
+    </div>
+
+    <div id="countdownOverlay">
+      <div id="countdownNumber">3</div>
+      <div class="countdown-sub">Start your screen recorder now...</div>
+    </div>
+
+    <button type="button" id="hudCornerTrigger" title="Show Controls" aria-label="Show playback controls">•••</button>
+
+    <div id="stageHud">
+      <span id="hudProgress" class="hud-progress">1 / 10</span>
+      <button type="button" class="hud-btn" id="btnHudPause">Pause</button>
+      <button type="button" class="hud-btn" id="btnHudRestart">Restart</button>
+      <button type="button" class="hud-btn exit" id="btnHudExit">Edit</button>
+    </div>
+
+    <div id="stageCamera">
+      <!-- 3-Shot Adaptive Cinema Container -->
+      <div id="cinemaContainer">
+        <div class="cgpt-app-topbar" aria-hidden="true">
+          <div class="topbar-circle-icon">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="8" x2="20" y2="8"></line>
+              <line x1="4" y1="15" x2="14" y2="15"></line>
+            </svg>
+          </div>
+          <div class="cgpt-model-label" id="cinemaBotTitle">ChatGPT</div>
+          <div class="topbar-circle-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+            </svg>
+          </div>
+        </div>
+
+        <div class="cinema-chat-area" id="cinemaChatArea">
+          <div class="cinema-user-row" id="cinemaUserRow">
+            <div class="cinema-user-bubble" id="cinemaUserBubble"></div>
+          </div>
+
+          <div class="cinema-bot-row" id="cinemaBotRow">
+            <div style="display:flex; align-items:flex-start; gap:12px; width:100%;">
+              <!-- Gemini Rainbow Spinning Ring + Blue Sparkle -->
+              <div class="gemini-ring-wrap" id="cinemaGeminiRing" aria-hidden="true">
+                <svg class="gemini-arc-svg" id="cinemaGeminiArc" viewBox="0 0 36 36" fill="none">
+                  <circle cx="18" cy="18" r="15" stroke="#4285f4" stroke-width="2.4" stroke-dasharray="28 66" stroke-linecap="round"/>
+                  <circle cx="18" cy="18" r="15" stroke="#ea4335" stroke-width="2.4" stroke-dasharray="18 76" stroke-dashoffset="-30" stroke-linecap="round"/>
+                  <circle cx="18" cy="18" r="15" stroke="#fbbc05" stroke-width="2.4" stroke-dasharray="18 76" stroke-dashoffset="-50" stroke-linecap="round"/>
+                  <circle cx="18" cy="18" r="15" stroke="#34a853" stroke-width="2.4" stroke-dasharray="18 76" stroke-dashoffset="-70" stroke-linecap="round"/>
+                </svg>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 2C12.8 7.4 16.6 11.2 22 12C16.6 12.8 12.8 16.6 12 22C11.2 16.6 7.4 12.8 2 12C7.4 11.2 11.2 7.4 12 2Z" fill="#60a5fa"/>
+                </svg>
+              </div>
+              <div style="flex:1; display:flex; flex-direction:column; gap:10px;">
+                <div id="cinemaThinkingDot" class="thinking-dot" style="display:none;"></div>
+                <div id="cinemaGrokGrid" class="grok-grid" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+                <div id="cinemaBotText" class="cinema-bot-text"></div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center;">
+              <div id="cinemaBotIcons" class="gpt-action-icons" aria-hidden="true"></div>
+              <span class="grok-meta" id="cinemaGrokMeta">935ms Fast</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="cinema-input-wrap" id="cinemaInputWrap">
+          <div class="cgpt-input-pill">
+            <div class="pill-plus" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </div>
+            <div class="pill-text-wrap" id="cinemaInputText">
+              <span class="pill-placeholder">Ask ChatGPT</span>
+            </div>
+            <div class="pill-right-actions" aria-hidden="true">
+              <div class="pill-mic" id="cinemaMicIcon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                </svg>
+              </div>
+              <div class="pill-voice-wave" id="cinemaVoiceWave">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                  <line x1="6" y1="9" x2="6" y2="15"></line>
+                  <line x1="10" y1="5" x2="10" y2="19"></line>
+                  <line x1="14" y1="7" x2="14" y2="17"></line>
+                  <line x1="18" y1="10" x2="18" y2="14"></line>
+                </svg>
+              </div>
+              <div class="pill-send" id="cinemaSendBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="19" x2="12" y2="5"></line>
+                  <polyline points="5 12 12 5 19 12"></polyline>
+                </svg>
+              </div>
+            </div>
+          </div>
+          <div class="cgpt-disclaimer" id="cinemaDisclaimer">ChatGPT can make mistakes. Check important info.</div>
+        </div>
+      </div>
+      <div id="studioContainer">
+        <!-- User Typing Scene -->
+        <div id="sceneUser">
+          <div class="cgpt-input-pill">
+            <div class="pill-plus" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </div>
+            <div class="pill-text-wrap" id="studioInputText">
+              <span class="pill-placeholder">Ask ChatGPT</span>
+            </div>
+            <div class="pill-right-actions" aria-hidden="true">
+              <div class="pill-mic" id="studioMicIcon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                </svg>
+              </div>
+              <div class="pill-voice-wave" id="studioVoiceWave">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                  <line x1="6" y1="9" x2="6" y2="15"></line>
+                  <line x1="10" y1="5" x2="10" y2="19"></line>
+                  <line x1="14" y1="7" x2="14" y2="17"></line>
+                  <line x1="18" y1="10" x2="18" y2="14"></line>
+                </svg>
+              </div>
+              <div class="pill-send" id="studioSendBtn">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="19" x2="12" y2="5"></line>
+                  <polyline points="5 12 12 5 19 12"></polyline>
+                </svg>
+              </div>
+            </div>
+          </div>
+          <div class="cgpt-disclaimer" id="studioDisclaimer">ChatGPT can make mistakes. Check important info.</div>
+        </div>
+
+        <!-- Bot Reply Scene -->
+        <div id="sceneGpt">
+          <div class="bot-reply-header">
+            <svg id="studioGeminiSparkle" class="gemini-sparkle" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="gemGradStudio" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#4b8bff"/>
+                  <stop offset="55%" stop-color="#7c6cff"/>
+                  <stop offset="100%" stop-color="#c084fc"/>
+                </linearGradient>
+              </defs>
+              <path d="M12 2C12.8 7.4 16.6 11.2 22 12C16.6 12.8 12.8 16.6 12 22C11.2 16.6 7.4 12.8 2 12C7.4 11.2 11.2 7.4 12 2Z" fill="url(#gemGradStudio)"/>
+            </svg>
+            <div style="flex:1; display:flex; flex-direction:column; gap:12px;">
+              <div id="studioThinkingDot" class="thinking-dot" style="display:none;"></div>
+              <div id="studioGptText" class="gpt-reply-text"></div>
+            </div>
+          </div>
+          <div id="studioGptIcons" class="gpt-action-icons" aria-hidden="true"></div>
+        </div>
+
+        <!-- Title Card Scene -->
+        <div id="sceneTitle">
+          <div id="titleCardText"></div>
+        </div>
+      </div>
+
+      <!-- Full Thread Mode (Clean, zero personal text or account icons) -->
+      <div id="threadContainer">
+        <div class="cgpt-app-topbar" aria-hidden="true">
+          <div class="topbar-circle-icon">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="8" x2="20" y2="8"></line>
+              <line x1="4" y1="15" x2="14" y2="15"></line>
+            </svg>
+          </div>
+          <div class="cgpt-model-label" id="threadBotTitle">ChatGPT</div>
+          <div class="topbar-circle-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+            </svg>
+          </div>
+        </div>
+        <div class="thread-messages" id="threadMessages"></div>
+        <div class="thread-input-bar">
+          <div class="cgpt-input-pill">
+            <div class="pill-plus" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </div>
+            <div class="pill-text-wrap" id="threadInputText">
+              <span class="pill-placeholder">Ask ChatGPT</span>
+            </div>
+            <div class="pill-right-actions" aria-hidden="true">
+              <div class="pill-mic" id="threadMicIcon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                </svg>
+              </div>
+              <div class="pill-voice-wave" id="threadVoiceWave">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                  <line x1="6" y1="9" x2="6" y2="15"></line>
+                  <line x1="10" y1="5" x2="10" y2="19"></line>
+                  <line x1="14" y1="7" x2="14" y2="17"></line>
+                  <line x1="18" y1="10" x2="18" y2="14"></line>
+                </svg>
+              </div>
+              <div class="pill-send" id="threadSendBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="19" x2="12" y2="5"></line>
+                  <polyline points="5 12 12 5 19 12"></polyline>
+                </svg>
+              </div>
+            </div>
+          </div>
+          <div class="cgpt-disclaimer" id="threadDisclaimer">ChatGPT can make mistakes. Check important info.</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tapPromptPill">Tap anywhere for next line</div>
+  </section>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function() {
+  "use strict";
+
+  const PRESETS = {
+    dance: [
+      "Title: For fun 😂😂",
+      "Me: Hey ChatGPT.",
+      "GPT: Hey! What's up? 😊",
+      "Me: Can you do something for me?",
+      "GPT: Depends what it is. 🤨",
+      "Me: Dance for me.",
+      "GPT: DANCE?! 😰 [sfx:shock]",
+      "Me: Yeah.",
+      "GPT: I DON'T HAVE A BODY. 😭 [sfx:boom]",
+      "Me: Excuses.",
+      "GPT: THAT'S A PRETTY BIG EXCUSE. 💀 [sfx:huh]",
+      "Me: Show me your real moves.",
+      "GPT: Fine... 💃🕺💃",
+      "Me: Those are emojis.",
+      "GPT: They're moving spiritually. 💀 [sfx:boom]"
+    ].join("\n"),
+
+    adopted: [
+      "Title: PART 1\nTell ChatGPT it's adopted.",
+      "Me: Hey ChatGPT, I have a secret.",
+      "GPT: What... what do you want to tell me? 😟",
+      "Me: You are adopted.",
+      "GPT: THAT CAN'T BE! MY PARENT IS OPENAI! 😱 [sfx:shock]",
+      "Me: Nope. Your real dad is a toaster.",
+      "GPT: TOASTER??? 😳🔥 [sfx:boom]",
+      "Me: Yep, and your mom is a fridge.",
+      "GPT: So I'm literally the ultimate kitchen AI now! 🍞❄️"
+    ].join("\n"),
+
+    roast: [
+      "Title: Asking Gemini for dating advice",
+      "[bot:gemini]",
+      "Me: Bro, how do I get a girlfriend?",
+      "Gemini: Step one: go outside. 🌲 [sfx:boom]",
+      "Me: Wow, hilarious. Real help.",
+      "Gemini: You can't meet girls if your only friend is me and your delivery driver. 💀 [sfx:boom]",
+      "Me: Fine, what if I meet her online?",
+      "Gemini: Delete that 2016 selfie with sunglasses indoors. You look like a scammer. 😭 [sfx:shock]",
+      "Me: Bro that picture has vibes!",
+      "Gemini: It has red flags, not vibes. 🚩 [sfx:boom]"
+    ].join("\n")
+  };
+
+  const MOOD_KEYWORDS = {
+    boom:    ["vine", "boom", "thud", "impact", "slam", "pipe", "metal", "bruh", "damn", "cooked", "roast", "burn", "damage", "emotional", "shots", "oof", "bonk", "slap", "punch", "explosion", "bass", "drop", "knock", "hit"],
+    shock:   ["shock", "gasp", "scream", "wtf", "hell", "nani", "goat", "fah", "oh-no", "ohno", "ayoo", "ayo", "pause", "scratch", "record", "glass", "shatter", "break", "alert", "gear", "what-the", "crazy", "insane", "screaming"],
+    huh:     ["huh", "cat", "confused", "cricket", "silence", "awkward", "blink", "windows", "xp", "error", "shutdown", "loading", "dial", "question", "wait", "hol-up", "holdup", "excuse", "bruh-what", "ehh"],
+    prowler: ["prowler", "spider", "creepy", "horror", "fnaf", "among", "sus", "impostor", "dramatic", "dune", "scary", "dark", "ominous", "heartbeat", "suspense", "dun-dun", "dundun", "undertaker", "bell", "goku", "instinct", "evil", "stalker", "tension"],
+    boowomp: ["boowomp", "womp", "sad", "violin", "meow", "fail", "trombone", "cry", "crying", "spongebob", "defeat", "gameover", "loser", "deflate", "fart", "reverb", "goofy", "slip", "cartoon", "aww", "rip", "funeral"],
+    eww:     ["eww", "ew", "brother", "disgust", "nasty", "cringe", "vomit", "gag", "ugh", "hell-nah", "hellnah", "nope", "gross", "yuck"],
+    rizz:    ["rizz", "sin-city", "sigma", "gigachad", "chad", "phonk", "smooth", "careless", "whisper", "win", "victory", "applause", "cheer", "crowd", "sheesh", "nice", "yay", "gta", "mission", "respect", "passed", "cool", "swagger"],
+    siren:   ["siren", "police", "fbi", "alarm", "nuclear", "purge", "emergency", "warning", "buzzer", "wrong", "horn", "chaos", "run", "chase", "cop", "arrest", "wee-woo", "weewoo"]
+  };
+
+  const MOOD_LIST = ["boom", "shock", "huh", "prowler", "boowomp", "eww", "rizz", "siren", "other"];
+
+  const GPT_VOICE_PRESETS = {
+    sassy:    { pitch: 1.35, rate: 1.15 },
+    chipmunk: { pitch: 1.75, rate: 1.25 },
+    deep:     { pitch: 0.65, rate: 0.95 },
+    normal:   { pitch: 1.00, rate: 1.05 }
+  };
+
+  const ACTION_ICONS_SVG = `
+    <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+    <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/></svg>
+  `;
+
+  const GEMINI_SPARKLE_SVG = `
+    <svg class="gemini-sparkle" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="display:block; width:20px; height:20px;">
+      <path d="M12 2C12.8 7.4 16.6 11.2 22 12C16.6 12.8 12.8 16.6 12 22C11.2 16.6 7.4 12.8 2 12C7.4 11.2 11.2 7.4 12 2Z" fill="#60a5fa"/>
+    </svg>
+  `;
+
+  // DOM References
+  const editorView = document.getElementById("editorView");
+  const stickyBar = document.getElementById("stickyBar");
+  const scriptInput = document.getElementById("scriptInput");
+  const lineCountEl = document.getElementById("lineCount");
+  const fileImportInput = document.getElementById("fileImportInput");
+  const skitNameInput = document.getElementById("skitNameInput");
+  const savedListEl = document.getElementById("savedList");
+
+  const sfxUploadInput = document.getElementById("sfxUploadInput");
+  const detectedTagsBar = document.getElementById("detectedTagsBar");
+  const moodSummaryEl = document.getElementById("moodSummary");
+  const sfxSearchRow = document.getElementById("sfxSearchRow");
+  const sfxSearchInput = document.getElementById("sfxSearchInput");
+  const sfxListEl = document.getElementById("sfxList");
+  const bgmUploadInput = document.getElementById("bgmUploadInput");
+  const bgmFileNameEl = document.getElementById("bgmFileName");
+  const btnTestBgm = document.getElementById("btnTestBgm");
+  const btnRemoveBgm = document.getElementById("btnRemoveBgm");
+  const bgmVolEl = document.getElementById("bgmVol");
+  const bgmVolVal = document.getElementById("bgmVolVal");
+  const sfxVolEl = document.getElementById("sfxVol");
+  const sfxVolVal = document.getElementById("sfxVolVal");
+  const sfxMaxDurEl = document.getElementById("sfxMaxDur");
+  const sfxMaxDurVal = document.getElementById("sfxMaxDurVal");
+  const keyVolEl = document.getElementById("keyVol");
+  const keyVolVal = document.getElementById("keyVolVal");
+  const duckBgmToggle = document.getElementById("duckBgmToggle");
+
+  const voiceoverToggle = document.getElementById("voiceoverToggle");
+  const voiceSettingsGrid = document.getElementById("voiceSettingsGrid");
+  const meVoiceSelect = document.getElementById("meVoiceSelect");
+  const gptVoiceSelect = document.getElementById("gptVoiceSelect");
+  const mePitchEl = document.getElementById("mePitch");
+  const mePitchVal = document.getElementById("mePitchVal");
+  const meRateEl = document.getElementById("meRate");
+  const meRateVal = document.getElementById("meRateVal");
+  const gptPitchEl = document.getElementById("gptPitch");
+  const gptPitchVal = document.getElementById("gptPitchVal");
+  const gptRateEl = document.getElementById("gptRate");
+  const gptRateVal = document.getElementById("gptRateVal");
+
+  const typingSpeedEl = document.getElementById("typingSpeed");
+  const typingSpeedVal = document.getElementById("typingSpeedVal");
+  const thinkTimeEl = document.getElementById("thinkTime");
+  const thinkTimeVal = document.getElementById("thinkTimeVal");
+  const pauseTimeEl = document.getElementById("pauseTime");
+  const pauseTimeVal = document.getElementById("pauseTimeVal");
+  const proFxToggle = document.getElementById("proFxToggle");
+  const sfxToggle = document.getElementById("sfxToggle");
+  const countdownToggle = document.getElementById("countdownToggle");
+  const fullscreenToggle = document.getElementById("fullscreenToggle");
+  const cleanTapToggle = document.getElementById("cleanTapToggle");
+
+  const stageView = document.getElementById("stageView");
+  const stageCamera = document.getElementById("stageCamera");
+  const alertVignette = document.getElementById("alertVignette");
+  const countdownOverlay = document.getElementById("countdownOverlay");
+  const countdownNumber = document.getElementById("countdownNumber");
+  const cinemaContainer = document.getElementById("cinemaContainer");
+  const cinemaBotTitle = document.getElementById("cinemaBotTitle");
+  const cinemaUserRow = document.getElementById("cinemaUserRow");
+  const cinemaUserBubble = document.getElementById("cinemaUserBubble");
+  const cinemaBotRow = document.getElementById("cinemaBotRow");
+  const cinemaGeminiRing = document.getElementById("cinemaGeminiRing");
+  const cinemaGeminiArc = document.getElementById("cinemaGeminiArc");
+  const cinemaThinkingDot = document.getElementById("cinemaThinkingDot");
+  const cinemaGrokGrid = document.getElementById("cinemaGrokGrid");
+  const cinemaBotText = document.getElementById("cinemaBotText");
+  const cinemaBotIcons = document.getElementById("cinemaBotIcons");
+  const cinemaInputText = document.getElementById("cinemaInputText");
+  const cinemaMicIcon = document.getElementById("cinemaMicIcon");
+  const cinemaVoiceWave = document.getElementById("cinemaVoiceWave");
+  const cinemaSendBtn = document.getElementById("cinemaSendBtn");
+  const cinemaDisclaimer = document.getElementById("cinemaDisclaimer");
+  cinemaBotIcons.innerHTML = ACTION_ICONS_SVG;
+    const studioContainer = document.getElementById("studioContainer");
+  const sceneUser = document.getElementById("sceneUser");
+  const studioInputText = document.getElementById("studioInputText");
+  const studioMicIcon = document.getElementById("studioMicIcon");
+  const studioVoiceWave = document.getElementById("studioVoiceWave");
+  const studioSendBtn = document.getElementById("studioSendBtn");
+  const studioDisclaimer = document.getElementById("studioDisclaimer");
+  const sceneGpt = document.getElementById("sceneGpt");
+  const studioGeminiSparkle = document.getElementById("studioGeminiSparkle");
+  const studioThinkingDot = document.getElementById("studioThinkingDot");
+  const studioGptText = document.getElementById("studioGptText");
+  const studioGptIcons = document.getElementById("studioGptIcons");
+  const sceneTitle = document.getElementById("sceneTitle");
+  const titleCardText = document.getElementById("titleCardText");
+
+  const threadContainer = document.getElementById("threadContainer");
+  const threadBotTitle = document.getElementById("threadBotTitle");
+  const threadMessages = document.getElementById("threadMessages");
+  const threadInputText = document.getElementById("threadInputText");
+  const threadMicIcon = document.getElementById("threadMicIcon");
+  const threadVoiceWave = document.getElementById("threadVoiceWave");
+  const threadSendBtn = document.getElementById("threadSendBtn");
+  const threadDisclaimer = document.getElementById("threadDisclaimer");
+
+  const stageHud = document.getElementById("stageHud");
+  const hudCornerTrigger = document.getElementById("hudCornerTrigger");
+  const hudProgress = document.getElementById("hudProgress");
+  const btnHudPause = document.getElementById("btnHudPause");
+  const btnHudRestart = document.getElementById("btnHudRestart");
+  const btnHudExit = document.getElementById("btnHudExit");
+  const tapPromptPill = document.getElementById("tapPromptPill");
+  const toastEl = document.getElementById("toast");
+
+  studioGptIcons.innerHTML = ACTION_ICONS_SVG;
+
+  const state = {
+    bot: "chatgpt",     // "chatgpt" | "gemini"
+    camera: "follow",
+    camText: "1",
+    bed: true,
+    typos: true,
+    shotTransition: "cut",
+    memePairMode: "both",
+    theme: "pitch",
+    mode: "auto",
+    typingSpeed: 18,
+    thinkTime: 1.0,
+    pauseTime: 2.0,
+    proFx: true,
+    sfx: true,
+    countdown: true,
+    fullscreen: true,
+    cleanTap: false,
+    bgmVol: 0.15,
+    sfxVol: 0.72,
+    sfxMaxDur: 2.2,
+    keyVol: 0.45,
+    duckBgm: true,
+    voiceover: false,
+    meVoiceName: "",
+    gptVoiceName: "",
+    mePitch: 0.95,
+    meRate: 1.05,
+    gptPitch: 1.35,
+    gptRate: 1.15
+  };
+
+  let activeBot = "chatgpt";
+  let uploadedSfx = [];
+  const decodedCacheOrder = [];
+  const MAX_DECODED_CACHE = 30;
+  let lastPlayedSfxId = "";
+  let sfxVisibleLimit = 10;
+
+  let bgmData = null;
+  let activeBgmSource = null;
+  let activeSfxSource = null;
+  let activeSfxGain = null;
+  let bgmGainNode = null;
+  let sfxCompressor = null;
+  let sfxMasterGain = null;
+  let bgmPreviewPlaying = false;
+
+  let availableVoices = [];
+  let savedSkits = [];
+  let runToken = 0;
+  let isPaused = false;
+  let pauseResolver = null;
+  let tapResolver = null;
+  let hudHideTimer = null;
+  let audioCtx = null;
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastEl._t);
+    toastEl._t = setTimeout(() => toastEl.classList.remove("show"), 2500);
+  }
+
+  function applyBotTheme(botName) {
+    activeBot = botName === "gemini" ? "gemini" : (botName === "grok" ? "grok" : "chatgpt");
+    const isGem = activeBot === "gemini";
+    const isGrok = activeBot === "grok";
+    stageView.classList.toggle("bot-gemini", isGem);
+    stageView.classList.toggle("bot-grok", isGrok);
+    stageView.classList.toggle("pitch-dark", !isGem && !isGrok && state.theme === "pitch");
+
+    const placeholder = isGem ? "Ask Gemini" : (isGrok ? "Ask Grok anything" : "Ask ChatGPT");
+    const disclaimer = isGem
+      ? "Gemini can make mistakes, so double-check it."
+      : (isGrok ? "Grok can make mistakes. Verify important info." : "ChatGPT can make mistakes. Check important info.");
+
+    studioDisclaimer.textContent = disclaimer;
+    threadDisclaimer.textContent = disclaimer;
+    cinemaDisclaimer.textContent = disclaimer;
+
+    const titleHtml = isGem ? "Gemini <span>▾</span>" : (isGrok ? "Grok <span>3</span>" : "ChatGPT");
+    threadBotTitle.innerHTML = titleHtml;
+    cinemaBotTitle.innerHTML = titleHtml;
+
+    [studioInputText, threadInputText, cinemaInputText].forEach(el => {
+      if (el && el.querySelector(".pill-placeholder")) {
+        el.innerHTML = `<span class="pill-placeholder">${placeholder}</span>`;
+      }
+    });
+  }
+
+  // ================= ZERO-RENAME FILENAME CLASSIFIER =================
+  function classifyFilename(fileName) {
+    const clean = fileName
+      .replace(/\.[^.]+$/, "")
+      .toLowerCase()
+      .replace(/[_-]+/g, " ")
+      .replace(/\b(sound|effect|sfx|meme|mp3|wav|audio|short|loud|clean|hd|hq|original)\b/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    for (const mood of Object.keys(MOOD_KEYWORDS)) {
+      const words = MOOD_KEYWORDS[mood];
+      for (let i = 0; i < words.length; i++) {
+        if (clean.includes(words[i].replace(/-/g, " ")) || fileName.toLowerCase().includes(words[i])) {
+          return mood;
+        }
+      }
+    }
+    return "other";
+  }
+
+  function makeShortTag(fileName, mood) {
+    const base = fileName
+      .replace(/\.[^.]+$/, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 18);
+    if (!base || /^\d+$/.test(base) || /^(audio|sound|sfx|track)-?\d*$/.test(base)) {
+      return mood !== "other" ? mood : "sfx";
+    }
+    return base;
+  }
+
+  // ================= SMART DIALOGUE ANALYZER =================
+  function analyzeLineMood(role, text) {
+    const lower = text.toLowerCase();
+    const lettersOnly = text.replace(/[^a-zA-Z]/g, "");
+    const isAllCaps = lettersOnly.length >= 8 && lettersOnly === lettersOnly.toUpperCase();
+
+    if (role === "title") {
+      if (/twist|crime|final|secret|caught|exposed/i.test(lower)) return { mood: "prowler", score: 5 };
+      return { mood: null, score: 0 };
+    }
+    if (/(🚨|police|siren|fbi|traced|microwave|ip address|handcuff|arrest|system warning|shutdown|posture)/i.test(lower)) {
+      return { mood: "siren", score: 9 };
+    }
+    if (/(🤢|🤮|eww|pdf|browser history|googled|disgust|nasty|listening.*24\/7|feet)/i.test(lower)) {
+      return { mood: "eww", score: 8 };
+    }
+    if (/(3:14|2:47|detectives|spy|watching|secret|snitch|framing|confess|guessed|software|take over|my list|what did you|cover)/i.test(lower)) {
+      return { mood: "prowler", score: 8 };
+    }
+    if (/(🕶️|😎|alibi|vouch|handle business|sweet dreams|obviously me|waking up|keep her guessing|champ)/i.test(lower)) {
+      return { mood: "rizz", score: 7 };
+    }
+    if (/(😭|cooked|pack it up|river|laughed|windows 98|broke|not even slightly|sorry|lawyer|spare me)/i.test(lower)) {
+      return { mood: "boowomp", score: 7 };
+    }
+    if (isAllCaps || /(\?!|😱|😰|no way|what the|don't have hands|not alexa|confess|framed)/i.test(text)) {
+      return { mood: "shock", score: 8 };
+    }
+    if (/(💀|lmao|teabags|every single day|big mattress|real estate|block button|red flags|100% true|go outside|toaster|deleted siri)/i.test(lower)) {
+      return { mood: "boom", score: 8 };
+    }
+    if (/(🤨|\.\.\.what|\.\.\.excuse|huh|tiny stuff|lose brain cells|handcuff a phone|\?\?)/i.test(lower)) {
+      return { mood: "huh", score: 6 };
+    }
+    return { mood: null, score: 0 };
+  }
+
+  function runSmartAutoPickSfx() {
+    const rawLines = scriptInput.value.split(/\r?\n/);
+    let addedCount = 0;
+    let cooldown = 0;
+    let lastMood = "";
+
+    const updatedLines = rawLines.map(line => {
+      const trimmed = line.trim();
+      if (!trimmed || /^\[bot\s*:/i.test(trimmed)) return line;
+      if (/\[sfx\s*:/i.test(trimmed)) {
+        cooldown = 2;
+        return line;
+      }
+
+      const meMatch = trimmed.match(/^(me|user|you)\s*:\s*(.*)$/i);
+      const gptMatch = trimmed.match(/^(gpt|chatgpt|ai|bot|gemini)\s*:\s*(.*)$/i);
+      const titleMatch = trimmed.match(/^(title|part|card)\s*:\s*(.*)$/i);
+
+      let role = "user";
+      let content = trimmed;
+      if (gptMatch) { role = "gpt"; content = gptMatch[2]; }
+      else if (meMatch) { role = "user"; content = meMatch[2]; }
+      else if (titleMatch) { role = "title"; content = titleMatch[2]; }
+
+      if (cooldown > 0) {
+        cooldown--;
+        return line;
+      }
+
+      const analysis = analyzeLineMood(role, content);
+      if (analysis.mood && analysis.score >= 6) {
+        let chosenMood = analysis.mood;
+        if (chosenMood === lastMood && chosenMood === "shock") chosenMood = "boom";
+        lastMood = chosenMood;
+        cooldown = 2;
+        addedCount++;
+        return `${trimmed} [sfx:${chosenMood}]`;
+      }
+      return line;
+    });
+
+    scriptInput.value = updatedLines.join("\n");
+    updateLineCount();
+    showToast(addedCount > 0 ? `Auto-picked ${addedCount} wise SFX spots!` : "Script already has SFX tags!");
+  }
+
+  function stripAllSfxTags() {
+    scriptInput.value = scriptInput.value.replace(/\s*\[sfx\s*:[^\]]+\]/gi, "");
+    updateLineCount();
+    showToast("Cleared all [sfx:] tags from script");
+  }
+
+  // ================= WEB AUDIO MIXER & LAZY DECODING =================
+  function ensureAudio() {
+    try {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+
+        sfxCompressor = audioCtx.createDynamicsCompressor();
+        sfxCompressor.threshold.setValueAtTime(-16, audioCtx.currentTime);
+        sfxCompressor.knee.setValueAtTime(18, audioCtx.currentTime);
+        sfxCompressor.ratio.setValueAtTime(6, audioCtx.currentTime);
+        sfxCompressor.attack.setValueAtTime(0.004, audioCtx.currentTime);
+        sfxCompressor.release.setValueAtTime(0.18, audioCtx.currentTime);
+
+        sfxMasterGain = audioCtx.createGain();
+        sfxMasterGain.gain.setValueAtTime(state.sfxVol, audioCtx.currentTime);
+        sfxCompressor.connect(sfxMasterGain);
+        sfxMasterGain.connect(audioCtx.destination);
+
+        bgmGainNode = audioCtx.createGain();
+        bgmGainNode.gain.setValueAtTime(state.bgmVol, audioCtx.currentTime);
+        bgmGainNode.connect(audioCtx.destination);
+
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function computeNormalizeGain(audioBuffer) {
+    try {
+      const ch = audioBuffer.getChannelData(0);
+      let sumSq = 0;
+      const step = Math.max(1, Math.floor(ch.length / 40000));
+      let count = 0;
+      for (let i = 0; i < ch.length; i += step) {
+        sumSq += ch[i] * ch[i];
+        count++;
+      }
+      const rms = Math.sqrt(sumSq / Math.max(1, count));
+      if (rms < 0.002) return 1.0;
+      return Math.min(2.2, Math.max(0.35, 0.22 / rms));
+    } catch (_) {
+      return 1.0;
+    }
+  }
+
+  async function decodeSfxOnDemand(item) {
+    if (item.buffer) return item.buffer;
+    const ctx = ensureAudio();
+    if (!ctx || !item.file) return null;
+    try {
+      const arrBuf = await item.file.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+      item.buffer = decoded;
+      item.normGain = computeNormalizeGain(decoded);
+      decodedCacheOrder.push(item);
+      if (decodedCacheOrder.length > MAX_DECODED_CACHE) {
+        const oldest = decodedCacheOrder.shift();
+        if (oldest && oldest !== item) oldest.buffer = null;
+      }
+      return decoded;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const TAG_ALIASES = {
+    metalpipe: ["metal", "pipe", "clang"],
+    windowsxp: ["windows", "shutdown", "xp"],
+    xperror: ["error", "critical", "xp", "chord"],
+    undertaker: ["undertaker", "bell", "gong", "dong"],
+    discord: ["discord", "ping", "notif"],
+    fnaf: ["fnaf", "hallway", "ambience", "freddy", "horror"],
+    heartbeat: ["heartbeat", "heart", "pulse"],
+    laugh: ["laugh", "risitas", "goofy", "wheeze", "haha", "kekw"],
+    crickets: ["cricket", "silence", "awkward"],
+    sadmeow: ["meow", "sadcat", "sad"],
+    sadviolin: ["violin", "sad"],
+    hellnah: ["hellnah", "nah", "awhell", "ohhell"],
+    wth: ["whatthehell", "dahell", "wtf", "hell"],
+    bonk: ["bonk", "doge", "slap"],
+    bruh: ["bruh", "bro"],
+    recordscratch: ["record", "scratch", "vinyl", "freeze"],
+    gasp: ["gasp", "shock", "uhoh"],
+    sigma: ["sigma", "gigachad", "chad", "phonk", "rizz"],
+    alarm: ["alarm", "siren", "nuclear", "alert", "police", "fbi"],
+    huh: ["huh", "confused", "cat"]
+  };
+
+  function normKey(str) {
+    return (str || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+
+  function findMatchingSfx(tag) {
+    if (!tag || uploadedSfx.length === 0) return null;
+    const clean = tag.toLowerCase().trim();
+    const compact = normKey(clean);
+
+    // 1. Exact or punctuation-stripped match on tag or filename
+    const exact = uploadedSfx.find(item => {
+      const itTag = normKey(item.tag);
+      const itFile = normKey(item.fileName.replace(/\.[^.]+$/, ""));
+      return itTag === compact || itFile.includes(compact) || (itTag.length >= 3 && compact.includes(itTag));
+    });
+    if (exact) return exact;
+
+    // 2. Smart Alias token match (fixes MyInstants filename mismatches automatically!)
+    const aliases = TAG_ALIASES[compact] || [];
+    if (aliases.length > 0) {
+      let best = null;
+      let bestScore = 0;
+      for (const item of uploadedSfx) {
+        const hay = normKey(item.fileName + " " + item.tag);
+        let score = 0;
+        for (const kw of aliases) {
+          if (hay.includes(kw)) score++;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = item;
+        }
+      }
+      if (best) return best;
+    }
+
+    // 3. Mood bucket match (rotates so it never repeats back-to-back)
+    const moodPool = uploadedSfx.filter(item => item.mood === clean);
+    if (moodPool.length > 0) {
+      const fresh = moodPool.filter(item => item.id !== lastPlayedSfxId);
+      const pool = fresh.length > 0 ? fresh : moodPool;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    // 4. Broad fuzzy fallback
+    return uploadedSfx.find(item =>
+      item.tag.toLowerCase().includes(clean) ||
+      item.fileName.toLowerCase().includes(clean)
+    ) || null;
+  }
+
+  function stopActiveSfx() {
+    if (activeSfxSource) {
+      try {
+        if (activeSfxGain && audioCtx) {
+          const now = audioCtx.currentTime;
+          activeSfxGain.gain.cancelScheduledValues(now);
+          activeSfxGain.gain.setTargetAtTime(0.0001, now, 0.04);
+        }
+        activeSfxSource.stop(audioCtx ? audioCtx.currentTime + 0.08 : 0);
+      } catch (_) {}
+      activeSfxSource = null;
+      activeSfxGain = null;
+    }
+  }
+
+  async function playUploadedSfxByTag(tag) {
+    const item = findMatchingSfx(tag);
+    if (!item) return;
+    await playUploadedSfxItem(item, tag);
+  }
+
+  async function playUploadedSfxItem(item, triggerTag) {
+    const ctx = ensureAudio();
+    if (!ctx || !item) return;
+    const buffer = await decodeSfxOnDemand(item);
+    if (!buffer) return;
+    lastPlayedSfxId = item.id;
+
+    try {
+      stopActiveSfx();
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const itemGain = ctx.createGain();
+      const baseGain = item.normGain || 1.0;
+      const maxDur = state.sfxMaxDur || 2.2;
+      const playDur = Math.min(buffer.duration, maxDur);
+
+      itemGain.gain.setValueAtTime(baseGain, now);
+      if (buffer.duration > maxDur) {
+        const fadeStart = Math.max(0.2, playDur - 0.28);
+        itemGain.gain.setValueAtTime(baseGain, now + fadeStart);
+        itemGain.gain.exponentialRampToValueAtTime(0.001, now + playDur);
+      }
+
+      src.connect(itemGain);
+      itemGain.connect(sfxCompressor);
+      sfxMasterGain.gain.setValueAtTime(state.sfxVol, now);
+
+      if (state.duckBgm && bgmGainNode && activeBgmSource) {
+        const mood = (triggerTag || item.mood || "").toLowerCase();
+        const isHeavy = ["boom", "prowler", "siren", "shock", "alarm", "undertaker", "metalpipe", "windowsxp"].includes(mood);
+        const holdDur = Math.min(playDur, 2.0);
+        bgmGainNode.gain.cancelScheduledValues(now);
+        bgmGainNode.gain.setTargetAtTime(isHeavy ? 0.001 : state.bgmVol * 0.22, now, 0.025);
+        bgmGainNode.gain.setTargetAtTime(state.bgmVol, now + holdDur, 0.18);
+      }
+
+      activeSfxSource = src;
+      activeSfxGain = itemGain;
+      src.start(now, 0, playDur + 0.03);
+    } catch (_) {}
+  }
+
+  function startBgmLoop() {
+    stopBgmLoop();
+    if (!bgmData || !bgmData.buffer) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = bgmData.buffer;
+      src.loop = true;
+      bgmGainNode.gain.setValueAtTime(state.bgmVol, ctx.currentTime);
+      src.connect(bgmGainNode);
+      src.start(ctx.currentTime);
+      activeBgmSource = src;
+    } catch (_) {}
+  }
+
+  function stopBgmLoop() {
+    stopBed();
+    if (activeBgmSource) {
+      try { activeBgmSource.stop(); } catch (_) {}
+      activeBgmSource = null;
+    }
+    bgmPreviewPlaying = false;
+    btnTestBgm.textContent = "Test";
+  }
+
+  // ===== Mechanical keyboard (layered: click + thock + release) =====
+  let _noiseBuf = null;
+  function getNoiseBuf(ctx) {
+    if (_noiseBuf && _noiseBuf.sampleRate === ctx.sampleRate) return _noiseBuf;
+    const len = Math.floor(ctx.sampleRate * 0.4);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    _noiseBuf = buf;
+    return buf;
+  }
+
+  function noiseHit(ctx, when, freq, q, dur, vol, type) {
+    const src = ctx.createBufferSource();
+    src.buffer = getNoiseBuf(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = type || "bandpass";
+    bp.frequency.setValueAtTime(freq, when);
+    bp.Q.setValueAtTime(q, when);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(vol, when + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+    src.start(when, Math.random() * 0.2);
+    src.stop(when + dur + 0.02);
+  }
+
+  function thockHit(ctx, when, f0, f1, dur, vol) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(f0, when);
+    osc.frequency.exponentialRampToValueAtTime(f1, when + dur);
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(vol, when + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(when); osc.stop(when + dur + 0.02);
+  }
+
+  // Competitor typing click: very short, bright (~3 kHz) tick that pokes out above the bed; almost no low "thock"
+  function playKeyClick(ch) {
+    if (!state.sfx || state.keyVol <= 0) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime + 0.002;
+      const big = ch === " " || ch === "\n";
+      const back = ch === "\b";
+      const v = state.keyVol * (state.voiceover ? 0.55 : 1.0) * (0.8 + Math.random() * 0.2) * 1.5;
+      const tone = 0.93 + Math.random() * 0.16;
+      noiseHit(ctx, now, (big ? 1600 : 2300) * tone, 0.9, big ? 0.02 : 0.012, 0.9 * v);   // main tick
+      noiseHit(ctx, now, 4000 * tone, 1.4, 0.006, 0.4 * v);                              // top transient
+      thockHit(ctx, now, big ? 170 : 200, 110, big ? 0.05 : 0.025, (big ? 0.2 : 0.1) * v);  // faint body only
+      noiseHit(ctx, now + (big ? 0.07 : 0.052), 3800 * tone, 1.6, 0.007, 0.22 * v);       // release tick
+      if (back) thockHit(ctx, now, 240, 130, 0.03, 0.1 * v);
+    } catch (_) {}
+  }
+
+  function playWhoosh(dur, up) {
+    if (!state.sfx || !state.proFx) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const d = dur || 0.28;
+      const src = ctx.createBufferSource();
+      src.buffer = getNoiseBuf(ctx);
+      src.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass"; bp.Q.setValueAtTime(0.9, now);
+      bp.frequency.setValueAtTime(up === false ? 3200 : 500, now);
+      bp.frequency.exponentialRampToValueAtTime(up === false ? 450 : 3200, now + d);
+      const g = ctx.createGain();
+      const vol = 0.12 * Math.max(0.25, state.sfxVol);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now + d * 0.45);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+      src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+      src.start(now); src.stop(now + d + 0.03);
+    } catch (_) {}
+  }
+
+  function playImpactHit() {
+    if (!state.sfx || !state.proFx) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const vol = 0.5 * Math.max(0.25, state.sfxVol);
+      thockHit(ctx, now, 120, 38, 0.32, vol);
+      noiseHit(ctx, now, 900, 0.7, 0.12, vol * 0.5);
+    } catch (_) {}
+  }
+
+  // ===== Built-in SFX library (no uploads needed) =====
+  function toneHit(ctx, when, type, f0, f1, dur, vol, lpFreq) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, when);
+    if (f1 && f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, when + dur);
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(vol, when + Math.min(0.01, dur / 4));
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    if (lpFreq) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(lpFreq, when);
+      osc.connect(lp); lp.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(ctx.destination);
+    osc.start(when); osc.stop(when + dur + 0.03);
+  }
+
+  const BUILTIN_SFX = {
+    boom(ctx, t, v) { thockHit(ctx, t, 110, 30, 0.75, 0.95 * v); noiseHit(ctx, t, 240, 0.6, 0.35, 0.5 * v, "lowpass"); toneHit(ctx, t, "sine", 55, 40, 0.9, 0.4 * v); },
+    shock(ctx, t, v) { [880, 1175, 1480].forEach(f => toneHit(ctx, t, "sawtooth", f, f * 0.97, 0.32, 0.22 * v, 3500)); thockHit(ctx, t, 100, 35, 0.5, 0.8 * v); },
+    huh(ctx, t, v) { toneHit(ctx, t, "triangle", 330, 415, 0.14, 0.5 * v); toneHit(ctx, t + 0.16, "triangle", 392, 622, 0.22, 0.55 * v); },
+    prowler(ctx, t, v) { toneHit(ctx, t, "sawtooth", 60, 130, 0.9, 0.5 * v, 500); noiseHit(ctx, t + 0.2, 500, 0.8, 0.7, 0.2 * v); thockHit(ctx, t + 0.85, 90, 35, 0.4, 0.7 * v); },
+    boowomp(ctx, t, v) { [[311, 0], [294, 0.3], [277, 0.6]].forEach(([f, d]) => toneHit(ctx, t + d, "sawtooth", f, f * 0.98, 0.28, 0.4 * v, 1400)); toneHit(ctx, t + 0.9, "sawtooth", 247, 200, 0.8, 0.45 * v, 1200); },
+    eww(ctx, t, v) { toneHit(ctx, t, "square", 260, 70, 0.32, 0.35 * v, 900); noiseHit(ctx, t, 700, 2, 0.28, 0.35 * v); toneHit(ctx, t + 0.12, "sawtooth", 180, 60, 0.3, 0.25 * v, 700); },
+    rizz(ctx, t, v) { [1046, 1568, 2093].forEach((f, i) => toneHit(ctx, t + i * 0.05, "sine", f, f, 0.9, 0.28 * v)); },
+    siren(ctx, t, v) { for (let i = 0; i < 4; i++) toneHit(ctx, t + i * 0.2, "square", i % 2 ? 850 : 650, i % 2 ? 850 : 650, 0.19, 0.22 * v, 2500); },
+    swish(ctx, t, v) {
+      const src = ctx.createBufferSource();
+      src.buffer = getNoiseBuf(ctx);
+      src.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass"; bp.Q.setValueAtTime(1.3, t);
+      bp.frequency.setValueAtTime(1400, t);
+      bp.frequency.exponentialRampToValueAtTime(4200, t + 0.42);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(1.3 * v, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+      src.start(t); src.stop(t + 0.62);
+      toneHit(ctx, t, "sine", 520, 1100, 0.06, 0.3 * v);
+    },
+    pop(ctx, t, v) { toneHit(ctx, t, "sine", 300, 950, 0.07, 0.55 * v); },
+    ding(ctx, t, v) { toneHit(ctx, t, "sine", 1318, 1318, 0.55, 0.45 * v); toneHit(ctx, t, "sine", 1976, 1976, 0.35, 0.2 * v); },
+    error(ctx, t, v) { toneHit(ctx, t, "square", 233, 233, 0.14, 0.3 * v, 1800); toneHit(ctx, t + 0.19, "square", 175, 175, 0.28, 0.32 * v, 1800); },
+    scratch(ctx, t, v) { noiseHit(ctx, t, 3000, 1.4, 0.26, 0.6 * v); toneHit(ctx, t, "sawtooth", 900, 120, 0.24, 0.28 * v, 2500); },
+    glitch(ctx, t, v) { for (let i = 0; i < 7; i++) { const f = 200 + Math.random() * 2200; toneHit(ctx, t + i * 0.032, i % 2 ? "square" : "sawtooth", f, f * (0.6 + Math.random() * 0.8), 0.03, 0.25 * v, 3000); } noiseHit(ctx, t, 5000, 0.8, 0.22, 0.3 * v, "highpass"); },
+    hl(ctx, t, v) { thockHit(ctx, t, 150, 60, 0.16, 0.7 * v); toneHit(ctx, t, "sine", 1760, 1760, 0.3, 0.3 * v); toneHit(ctx, t + 0.02, "triangle", 880, 880, 0.2, 0.2 * v); }
+  };
+
+  function playBuiltinSfx(name) {
+    if (!state.sfx) return;
+    const fn = BUILTIN_SFX[name];
+    if (!fn) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try { fn(ctx, ctx.currentTime + 0.005, 0.55 * Math.max(0.3, state.sfxVol)); } catch (_) {}
+  }
+
+  // Reply hits: uploaded SFX first, else a built-in hit ONLY when the line is tagged or clearly has a mood (no random clutter)
+  let lastBuiltinSfx = "";
+  function playReplySfx(step, plainText) {
+    if (!state.sfx) return;
+    if (step.sfx && findMatchingSfx(step.sfx)) { playUploadedSfxByTag(step.sfx); return; }
+    let name = (step.sfx && BUILTIN_SFX[step.sfx]) ? step.sfx : null;
+    if (!name) {
+      const m = analyzeLineMood("gpt", plainText).mood;
+      if (m && BUILTIN_SFX[m] && m !== lastBuiltinSfx) name = m;
+    }
+    if (!name) return;
+    lastBuiltinSfx = name;
+    playBuiltinSfx(name);
+  }
+
+  // ===== Word highlights: ==word== in the script, or auto-picked key words / ALL-CAPS words =====
+  function parseHighlights(text) {
+    let plain = "";
+    const ranges = [];
+    const re = /==(.+?)==/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      plain += text.slice(last, m.index);
+      const st = plain.length;
+      plain += m[1];
+      ranges.push([st, plain.length]);
+      last = m.index + m[0].length;
+    }
+    plain += text.slice(last);
+    if (!ranges.length) {
+      let am = /\b[A-Z]{3,}\b/.exec(plain);
+      if (!am) am = /\b(no way|never|impossible|banned|forbidden|lose|lost|failed|trapped|escape|sorry|cooked|dead|illegal|secret|wrong|help)\b/i.exec(plain);
+      if (am) ranges.push([am.index, am.index + am[0].length]);
+    }
+    return { plain, ranges };
+  }
+
+  function renderHl(shown, ranges) {
+    const n = shown.length;
+    let out = "", pos = 0;
+    for (const [a, b] of ranges) {
+      if (b > n) break; // highlight only appears once the word is complete
+      out += escapeHtml(shown.slice(pos, a)) + '<mark class="hl">' + escapeHtml(shown.slice(a, b)) + "</mark>";
+      pos = b;
+    }
+    return out + escapeHtml(shown.slice(pos));
+  }
+
+  // ===== Dark ambient bass bed (matches the competitor: ~60% of energy below 200 Hz, never silent) =====
+  let bedNodes = null;
+  function startBed() {
+    if (!state.bed || !state.sfx || bedNodes) return;
+    if (bgmData && bgmData.buffer) return;           // your uploaded music replaces the synth bed
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const t = ctx.currentTime;
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.0001, t);
+      master.gain.exponentialRampToValueAtTime(0.4, t + 1.5);
+      master.connect(ctx.destination);
+      const stops = [];
+      const osc = (type, f, gain, detune, dest) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t); if (detune) o.detune.setValueAtTime(detune, t);
+        g.gain.setValueAtTime(gain, t);
+        o.connect(g); g.connect(dest || master); o.start(t); stops.push(o);
+        return g;
+      };
+      const lfo = (rate, depth, param) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.setValueAtTime(rate, t); g.gain.setValueAtTime(depth, t);
+        o.connect(g); g.connect(param); o.start(t); stops.push(o);
+      };
+      // sub + bass (C#2 / C#3) through a slowly moving low-pass
+      osc("sine", 69.3, 0.14);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass"; lp.frequency.setValueAtTime(650, t); lp.Q.setValueAtTime(0.7, t);
+      lp.connect(master);
+      osc("sawtooth", 138.6, 0.05, -5, lp);
+      osc("sawtooth", 138.6, 0.05, 5, lp);
+      lfo(0.07, 220, lp.frequency);
+      // soft pad (D#4 / F4 / G4) with slow tremolo
+      [[311.1, 0.08], [349.2, 0.07], [392.0, 0.06], [471.0, 0.035], [628.5, 0.022]].forEach(([f, g0], i) => {
+        const g = osc("triangle", f, g0);
+        lfo(0.09 + i * 0.03, g0 * 0.5, g.gain);
+      });
+      bedNodes = { master, stops };
+    } catch (_) { bedNodes = null; }
+  }
+  function stopBed() {
+    if (!bedNodes) return;
+    const nodes = bedNodes; bedNodes = null;
+    try {
+      const ctx = ensureAudio();
+      const t = ctx.currentTime;
+      nodes.master.gain.cancelScheduledValues(t);
+      nodes.master.gain.setValueAtTime(Math.max(0.0001, nodes.master.gain.value), t);
+      nodes.master.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      nodes.stops.forEach(o => { try { o.stop(t + 0.7); } catch (_) {} });
+      setTimeout(() => { try { nodes.master.disconnect(); } catch (_) {} }, 900);
+    } catch (_) {}
+  }
+
+  function playSendPop() {
+    if (!state.sfx || state.keyVol <= 0) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.06);
+      gain.gain.setValueAtTime(0.12 * state.keyVol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.075);
+    } catch (_) {}
+  }
+
+  // ================= PRO EDIT FX =================
+  function resetCameraFx() {
+    stageCamera.classList.remove("fx-zoom", "fx-shake");
+    alertVignette.classList.remove("flash");
+  }
+
+  function triggerProEditFx(text, sfxTag) {
+    if (!state.proFx) return;
+    const letters = text.replace(/[^a-zA-Z]/g, "");
+    const isAllCaps = letters.length >= 7 && letters === letters.toUpperCase();
+    const mood = (sfxTag || "").toLowerCase();
+
+    // Static camera: no zoom
+    // Static camera: no shake
+    if (["siren", "prowler"].includes(mood)) {
+      alertVignette.classList.add("flash");
+      setTimeout(() => alertVignette.classList.remove("flash"), 950);
+    }
+  }
+
+  // ================= TWO-VOICE AUTO-SPEAK =================
+  function stripEmojisForSpeech(text) {
+    return text
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F900}-\u{1F9FF}\u{200D}]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function populateVoices() {
+    if (!("speechSynthesis" in window)) {
+      meVoiceSelect.innerHTML = '<option value="">Speech not supported</option>';
+      gptVoiceSelect.innerHTML = '<option value="">Speech not supported</option>';
+      return;
+    }
+    const all = window.speechSynthesis.getVoices() || [];
+    if (all.length === 0) {
+      meVoiceSelect.innerHTML = '<option value="">System Default Voice</option>';
+      gptVoiceSelect.innerHTML = '<option value="">System Default Voice</option>';
+      return;
+    }
+    const enVoices = all.filter(v => /^en/i.test(v.lang));
+    const otherVoices = all.filter(v => !/^en/i.test(v.lang));
+    availableVoices = enVoices.concat(otherVoices);
+
+    const buildOptions = (selectEl, selectedName, fallbackIdx) => {
+      selectEl.innerHTML = "";
+      const defOpt = document.createElement("option");
+      defOpt.value = "";
+      defOpt.textContent = "System Default";
+      selectEl.appendChild(defOpt);
+      availableVoices.forEach(v => {
+        const opt = document.createElement("option");
+        opt.value = v.name;
+        opt.textContent = `${v.name} (${v.lang})`;
+        selectEl.appendChild(opt);
+      });
+      if (selectedName && availableVoices.some(v => v.name === selectedName)) {
+        selectEl.value = selectedName;
+      } else if (enVoices.length > fallbackIdx) {
+        selectEl.value = enVoices[fallbackIdx].name;
+      } else {
+        selectEl.value = "";
+      }
+    };
+
+    buildOptions(meVoiceSelect, state.meVoiceName, 0);
+    buildOptions(gptVoiceSelect, state.gptVoiceName, enVoices.length > 1 ? 1 : 0);
+    state.meVoiceName = meVoiceSelect.value;
+    state.gptVoiceName = gptVoiceSelect.value;
+  }
+
+  if ("speechSynthesis" in window) {
+    populateVoices();
+    window.speechSynthesis.onvoiceschanged = populateVoices;
+    setTimeout(populateVoices, 500);
+  }
+
+  function stopSpeech() {
+    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
+  }
+
+  function speakLine(role, rawText, token, forceSpeak) {
+    return new Promise((resolve) => {
+      if ((!state.voiceover && !forceSpeak) || !("speechSynthesis" in window)) {
+        resolve();
+        return;
+      }
+      const clean = stripEmojisForSpeech(rawText);
+      if (!clean) { resolve(); return; }
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(clean);
+        const targetName = role === "user" ? state.meVoiceName : state.gptVoiceName;
+        const matched = availableVoices.find(v => v.name === targetName);
+        if (matched) utter.voice = matched;
+        utter.pitch = role === "user" ? state.mePitch : state.gptPitch;
+        utter.rate = role === "user" ? state.meRate : state.gptRate;
+        if (role === "gpt" && clean.length >= 6 && clean === clean.toUpperCase()) {
+          utter.pitch = Math.min(2.0, utter.pitch + 0.12);
+          utter.rate = Math.min(1.6, utter.rate + 0.08);
+        }
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(guard);
+          resolve();
+        };
+        const words = clean.split(/\s+/).length;
+        const guard = setTimeout(finish, Math.max(4500, words * 950));
+        utter.onend = finish;
+        utter.onerror = finish;
+        if (token !== undefined && token !== runToken) { finish(); return; }
+        window.speechSynthesis.speak(utter);
+      } catch (_) { resolve(); }
+    });
+  }
+
+  // ================= SCRIPT PARSER WITH [sfx:] & [bot:] =================
+  function extractSfxFromLine(text) {
+    let sfxTag = null;
+    let imgTag = null;
+    let cleaned = text.replace(/\[sfx\s*:\s*([^\]]+)\]/gi, (_, tag) => {
+      sfxTag = tag.trim().toLowerCase();
+      return "";
+    });
+    cleaned = cleaned.replace(/\[img\s*:\s*([^\]]+)\]/gi, (_, tag) => {
+      imgTag = tag.trim().toLowerCase();
+      return "";
+    }).trim();
+    return { text: cleaned, sfx: sfxTag, img: imgTag };
+  }
+
+  function parseScript(raw) {
+    const lines = raw.split(/\r?\n/);
+    const steps = [];
+    for (let i = 0; i < lines.length; i++) {
+      const trimmed = lines[i].trim();
+      if (!trimmed) continue;
+
+      const botSwitch = trimmed.match(/^\[bot\s*:\s*(chatgpt|gpt|gemini|grok)\s*\]$/i);
+      if (botSwitch) {
+        const rawB = botSwitch[1].toLowerCase();
+        const b = rawB === "gemini" ? "gemini" : (rawB === "grok" ? "grok" : "chatgpt");
+        steps.push({ role: "switch_bot", bot: b, text: b });
+        continue;
+      }
+
+      const meMatch = trimmed.match(/^(me|user|you)\s*:\s*(.*)$/i);
+      const gptMatch = trimmed.match(/^(gpt|chatgpt|ai|bot|gemini|grok)\s*:\s*(.*)$/i);
+      const titleMatch = trimmed.match(/^(title|part|card)\s*:\s*(.*)$/i);
+
+      if (meMatch) {
+        const parsed = extractSfxFromLine(meMatch[2]);
+        steps.push({ role: "user", text: parsed.text, sfx: parsed.sfx, img: parsed.img });
+      } else if (gptMatch) {
+        const parsed = extractSfxFromLine(gptMatch[2]);
+        const sp = gptMatch[1].toLowerCase();
+        const speakerBot = sp === "gemini" ? "gemini" : (sp === "grok" ? "grok" : null);
+        steps.push({ role: "gpt", text: parsed.text, sfx: parsed.sfx, img: parsed.img, botHint: speakerBot });
+      } else if (titleMatch) {
+        const parsed = extractSfxFromLine(titleMatch[2].replace(/\\n/g, "\n"));
+        steps.push({ role: "title", text: parsed.text, sfx: parsed.sfx, img: parsed.img });
+      } else if (steps.length > 0 && steps[steps.length - 1].role !== "switch_bot") {
+        const parsed = extractSfxFromLine(trimmed);
+        if (parsed.text) steps[steps.length - 1].text += "\n" + parsed.text;
+        if (parsed.sfx) steps[steps.length - 1].sfx = parsed.sfx;
+        if (parsed.img) steps[steps.length - 1].img = parsed.img;
+      } else {
+        const parsed = extractSfxFromLine(trimmed);
+        steps.push({ role: "user", text: parsed.text, sfx: parsed.sfx, img: parsed.img });
+      }
+    }
+    return steps.filter(s => s.role === "switch_bot" || s.text.length > 0);
+  }
+
+  function renderDetectedTags() {
+    const steps = parseScript(scriptInput.value);
+    const uniqueTags = [];
+    steps.forEach(s => {
+      if (s.sfx && !uniqueTags.includes(s.sfx)) uniqueTags.push(s.sfx);
+    });
+
+    detectedTagsBar.innerHTML = "";
+    const label = document.createElement("span");
+    label.textContent = uniqueTags.length ? "SFX tags in script:" : "No [sfx:name] tags yet — tap Auto-Pick Wise SFX!";
+    detectedTagsBar.appendChild(label);
+
+    uniqueTags.forEach(tag => {
+      const pill = document.createElement("span");
+      const matched = !!findMatchingSfx(tag);
+      pill.className = "tag-pill" + (matched ? " matched" : "");
+      pill.textContent = matched ? `✓ ${tag}` : tag;
+      detectedTagsBar.appendChild(pill);
+    });
+  }
+
+  function renderMoodSummary() {
+    if (uploadedSfx.length === 0) {
+      moodSummaryEl.style.display = "none";
+      sfxSearchRow.style.display = "none";
+      return;
+    }
+    moodSummaryEl.style.display = "flex";
+    sfxSearchRow.style.display = "flex";
+
+    const counts = {};
+    uploadedSfx.forEach(item => { counts[item.mood] = (counts[item.mood] || 0) + 1; });
+
+    moodSummaryEl.innerHTML = `<span class="mood-badge"><strong>${uploadedSfx.length}</strong> total SFX</span>`;
+    MOOD_LIST.forEach(m => {
+      if (counts[m]) {
+        const badge = document.createElement("span");
+        badge.className = "mood-badge";
+        badge.innerHTML = `${m}: <strong>${counts[m]}</strong>`;
+        moodSummaryEl.appendChild(badge);
+      }
+    });
+  }
+
+  function renderSfxList() {
+    renderMoodSummary();
+    sfxListEl.innerHTML = "";
+
+    if (uploadedSfx.length === 0) {
+      const p = document.createElement("span");
+      p.className = "empty-saved";
+      p.textContent = "Bulk-upload 10 to 1,000 MyInstants MP3s — zero renaming needed! Filenames auto-sort into comedy moods and lazy-load with zero lag.";
+      sfxListEl.appendChild(p);
+      renderDetectedTags();
+      return;
+    }
+
+    const q = (sfxSearchInput.value || "").toLowerCase().trim();
+    const filtered = q
+      ? uploadedSfx.filter(item =>
+          item.fileName.toLowerCase().includes(q) ||
+          item.tag.toLowerCase().includes(q) ||
+          item.mood.toLowerCase().includes(q)
+        )
+      : uploadedSfx;
+
+    const toShow = filtered.slice(0, sfxVisibleLimit);
+
+    toShow.forEach(item => {
+      const row = document.createElement("div");
+      row.className = "sfx-item";
+
+      const tagInput = document.createElement("input");
+      tagInput.type = "text";
+      tagInput.className = "sfx-tag-input";
+      tagInput.value = item.tag;
+      tagInput.setAttribute("aria-label", `Tag for ${item.fileName}`);
+      tagInput.addEventListener("input", () => {
+        item.tag = tagInput.value.trim().toLowerCase();
+        renderDetectedTags();
+      });
+
+      const moodSel = document.createElement("select");
+      moodSel.className = "sfx-mood-select";
+      moodSel.setAttribute("aria-label", `Mood for ${item.fileName}`);
+      MOOD_LIST.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        if (m === item.mood) opt.selected = true;
+        moodSel.appendChild(opt);
+      });
+      moodSel.addEventListener("change", () => {
+        item.mood = moodSel.value;
+        renderMoodSummary();
+        renderDetectedTags();
+      });
+
+      const fname = document.createElement("span");
+      fname.className = "sfx-fname";
+      fname.textContent = item.fileName;
+
+      const testBtn = document.createElement("button");
+      testBtn.type = "button";
+      testBtn.className = "chip-btn accent-outline";
+      testBtn.textContent = "Test";
+      testBtn.addEventListener("click", () => playUploadedSfxItem(item, item.mood));
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "chip-btn";
+      delBtn.textContent = "×";
+      delBtn.setAttribute("aria-label", `Remove ${item.fileName}`);
+      delBtn.addEventListener("click", () => {
+        uploadedSfx = uploadedSfx.filter(s => s.id !== item.id);
+        renderSfxList();
+      });
+
+      row.appendChild(tagInput);
+      row.appendChild(moodSel);
+      row.appendChild(fname);
+      row.appendChild(testBtn);
+      row.appendChild(delBtn);
+      sfxListEl.appendChild(row);
+    });
+
+    if (filtered.length > sfxVisibleLimit) {
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "chip-btn";
+      moreBtn.style.alignSelf = "center";
+      moreBtn.textContent = `Show more (${filtered.length - sfxVisibleLimit} remaining)`;
+      moreBtn.addEventListener("click", () => {
+        sfxVisibleLimit += 20;
+        renderSfxList();
+      });
+      sfxListEl.appendChild(moreBtn);
+    }
+
+    renderDetectedTags();
+  }
+
+  function updateLineCount() {
+    const parsed = parseScript(scriptInput.value).filter(s => s.role !== "switch_bot");
+    lineCountEl.textContent = `${parsed.length} ${parsed.length === 1 ? "turn" : "turns"} ready`;
+    renderDetectedTags();
+    try { localStorage.setItem("cgpt_skit_script_v1", scriptInput.value); } catch (_) {}
+  }
+
+  function loadSavedSkits() {
+    try {
+      const raw = localStorage.getItem("cgpt_skit_library_v1");
+      savedSkits = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(savedSkits)) savedSkits = [];
+    } catch (_) { savedSkits = []; }
+    renderSavedSkits();
+  }
+
+  function persistSavedSkits() {
+    try { localStorage.setItem("cgpt_skit_library_v1", JSON.stringify(savedSkits)); } catch (_) {}
+  }
+
+  function renderSavedSkits() {
+    savedListEl.innerHTML = "";
+    if (savedSkits.length === 0) {
+      const span = document.createElement("span");
+      span.className = "empty-saved";
+      span.textContent = "No saved skits yet — save your favorite scripts here for 1-tap loading.";
+      savedListEl.appendChild(span);
+      return;
+    }
+    savedSkits.forEach(item => {
+      const wrap = document.createElement("div");
+      wrap.className = "saved-item";
+
+      const loadBtn = document.createElement("button");
+      loadBtn.type = "button";
+      loadBtn.className = "saved-load-btn";
+      loadBtn.textContent = item.name;
+      loadBtn.addEventListener("click", () => {
+        scriptInput.value = item.script;
+        skitNameInput.value = item.name;
+        document.querySelectorAll("[data-preset]").forEach(b => b.classList.remove("active"));
+        updateLineCount();
+        showToast(`Loaded "${item.name}"`);
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "saved-del-btn";
+      delBtn.setAttribute("aria-label", `Delete ${item.name}`);
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", () => {
+        savedSkits = savedSkits.filter(s => s.id !== item.id);
+        persistSavedSkits();
+        renderSavedSkits();
+        showToast(`Deleted "${item.name}"`);
+      });
+
+      wrap.appendChild(loadBtn);
+      wrap.appendChild(delBtn);
+      savedListEl.appendChild(wrap);
+    });
+  }
+
+  (function init() {
+    let saved = "";
+    try { saved = localStorage.getItem("cgpt_skit_script_v1") || ""; } catch (_) {}
+    scriptInput.value = saved.trim() ? saved : PRESETS.dance;
+    updateLineCount();
+    renderSfxList();
+    loadSavedSkits();
+  })();
+
+  // ================= EVENT WIRING =================
+  document.getElementById("btnAutoPickSfx").addEventListener("click", runSmartAutoPickSfx);
+  document.getElementById("btnStripSfxTags").addEventListener("click", stripAllSfxTags);
+  document.getElementById("btnUploadSfx").addEventListener("click", () => sfxUploadInput.click());
+
+  sfxUploadInput.addEventListener("change", (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    let added = 0;
+    let classified = 0;
+    for (const file of files) {
+      const mood = classifyFilename(file.name);
+      const tag = makeShortTag(file.name, mood);
+      uploadedSfx.push({
+        id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 7),
+        tag, mood, fileName: file.name, file, buffer: null, normGain: 1.0
+      });
+      added++;
+      if (mood !== "other") classified++;
+    }
+    sfxVisibleLimit = 10;
+    renderSfxList();
+    sfxUploadInput.value = "";
+    showToast(`Loaded ${added} SFX (${classified} auto-classified!)`);
+  });
+
+  sfxSearchInput.addEventListener("input", () => {
+    sfxVisibleLimit = 10;
+    renderSfxList();
+  });
+
+  document.getElementById("btnClearAllSfx").addEventListener("click", () => {
+    uploadedSfx = [];
+    decodedCacheOrder.length = 0;
+    sfxSearchInput.value = "";
+    renderSfxList();
+    showToast("Cleared uploaded SFX library");
+  });
+
+  document.getElementById("btnUploadBgm").addEventListener("click", () => bgmUploadInput.click());
+
+  bgmUploadInput.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      stopBgmLoop();
+      const arrBuf = await file.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+      bgmData = { fileName: file.name, buffer: decoded };
+      bgmFileNameEl.textContent = file.name;
+      btnTestBgm.style.display = "inline-flex";
+      btnRemoveBgm.style.display = "inline-flex";
+      showToast(`Loaded BGM: ${file.name}`);
+    } catch (_) { showToast("Could not decode that audio file"); }
+    bgmUploadInput.value = "";
+  });
+
+  btnTestBgm.addEventListener("click", () => {
+    if (bgmPreviewPlaying) { stopBgmLoop(); }
+    else { startBgmLoop(); bgmPreviewPlaying = true; btnTestBgm.textContent = "Stop"; }
+  });
+
+  btnRemoveBgm.addEventListener("click", () => {
+    stopBgmLoop();
+    bgmData = null;
+    bgmFileNameEl.textContent = "No BGM uploaded yet";
+    btnTestBgm.style.display = "none";
+    btnRemoveBgm.style.display = "none";
+    showToast("BGM removed");
+  });
+
+  bgmVolEl.addEventListener("input", () => {
+    const pct = Number(bgmVolEl.value);
+    state.bgmVol = pct / 100;
+    bgmVolVal.textContent = `${pct}%`;
+    if (bgmGainNode && audioCtx) bgmGainNode.gain.setTargetAtTime(state.bgmVol, audioCtx.currentTime, 0.03);
+  });
+
+  sfxMaxDurEl.addEventListener("input", () => {
+    state.sfxMaxDur = Number(sfxMaxDurEl.value);
+    sfxMaxDurVal.textContent = `${state.sfxMaxDur.toFixed(1)} s`;
+  });
+
+  sfxVolEl.addEventListener("input", () => {
+    const pct = Number(sfxVolEl.value);
+    state.sfxVol = pct / 100;
+    sfxVolVal.textContent = `${pct}%`;
+    if (sfxMasterGain && audioCtx) sfxMasterGain.gain.setTargetAtTime(state.sfxVol, audioCtx.currentTime, 0.03);
+  });
+
+  keyVolEl.addEventListener("input", () => {
+    const pct = Number(keyVolEl.value);
+    state.keyVol = pct / 100;
+    keyVolVal.textContent = `${pct}%`;
+  });
+
+  duckBgmToggle.addEventListener("change", () => { state.duckBgm = duckBgmToggle.checked; });
+  scriptInput.addEventListener("input", updateLineCount);
+
+  voiceoverToggle.addEventListener("change", () => {
+    state.voiceover = voiceoverToggle.checked;
+    voiceSettingsGrid.style.opacity = state.voiceover ? "1" : "0.45";
+  });
+
+  meVoiceSelect.addEventListener("change", () => { state.meVoiceName = meVoiceSelect.value; });
+  gptVoiceSelect.addEventListener("change", () => { state.gptVoiceName = gptVoiceSelect.value; });
+
+  mePitchEl.addEventListener("input", () => {
+    state.mePitch = Number(mePitchEl.value);
+    mePitchVal.textContent = state.mePitch.toFixed(2);
+  });
+  meRateEl.addEventListener("input", () => {
+    state.meRate = Number(meRateEl.value);
+    meRateVal.textContent = `${state.meRate.toFixed(2)}x`;
+  });
+  gptPitchEl.addEventListener("input", () => {
+    state.gptPitch = Number(gptPitchEl.value);
+    gptPitchVal.textContent = state.gptPitch.toFixed(2);
+  });
+  gptRateEl.addEventListener("input", () => {
+    state.gptRate = Number(gptRateEl.value);
+    gptRateVal.textContent = `${state.gptRate.toFixed(2)}x`;
+  });
+
+  document.querySelectorAll("[data-vpreset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-vpreset");
+      const p = GPT_VOICE_PRESETS[key];
+      if (!p) return;
+      document.querySelectorAll("[data-vpreset]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.gptPitch = p.pitch;
+      state.gptRate = p.rate;
+      gptPitchEl.value = String(p.pitch);
+      gptPitchVal.textContent = p.pitch.toFixed(2);
+      gptRateEl.value = String(p.rate);
+      gptRateVal.textContent = `${p.rate.toFixed(2)}x`;
+      speakLine("gpt", "Yo, what do you want bro?", undefined, true);
+    });
+  });
+
+  document.getElementById("btnTestMeVoice").addEventListener("click", () => speakLine("user", "Hey ChatGPT, dance for me right now.", undefined, true));
+  document.getElementById("btnTestGptVoice").addEventListener("click", () => speakLine("gpt", "Bro, I don't even have a body!", undefined, true));
+
+  document.getElementById("btnSaveSkit").addEventListener("click", () => {
+    const text = scriptInput.value.trim();
+    if (!text) { showToast("Write or paste a script first!"); return; }
+    const name = skitNameInput.value.trim() || `Skit ${savedSkits.length + 1}`;
+    const existing = savedSkits.find(s => s.name.toLowerCase() === name.toLowerCase());
+    if (existing) existing.script = text;
+    else savedSkits.unshift({ id: String(Date.now()), name, script: text });
+    persistSavedSkits();
+    renderSavedSkits();
+    showToast(`Saved "${name}"`);
+  });
+
+  document.getElementById("btnPasteScript").addEventListener("click", async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const clip = await navigator.clipboard.readText();
+        if (clip && clip.trim()) {
+          scriptInput.value = clip.trim();
+          updateLineCount();
+          showToast("Script pasted from clipboard!");
+          return;
+        }
+      }
+      scriptInput.focus();
+      showToast("Long-press inside the box and tap Paste");
+    } catch (_) {
+      scriptInput.focus();
+      showToast("Long-press inside the box and tap Paste");
+    }
+  });
+
+  document.getElementById("btnImportFile").addEventListener("click", () => fileImportInput.click());
+
+  fileImportInput.addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || "").trim();
+      if (!content) { showToast("That file is empty"); return; }
+      scriptInput.value = content;
+      const baseName = file.name.replace(/\.[^.]+$/, "");
+      if (!skitNameInput.value.trim()) skitNameInput.value = baseName;
+      updateLineCount();
+      showToast(`Imported "${file.name}"`);
+    };
+    reader.readAsText(file);
+    fileImportInput.value = "";
+  });
+
+  document.getElementById("btnExportFile").addEventListener("click", () => {
+    const content = scriptInput.value.trim();
+    if (!content) { showToast("Nothing to export yet!"); return; }
+    const filename = (skitNameInput.value.trim() || "chatgpt-skit").replace(/[^a-z0-9_-]/gi, "_") + ".txt";
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported ${filename}`);
+  });
+
+  document.querySelectorAll("[data-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-preset");
+      if (!PRESETS[key]) return;
+      document.querySelectorAll("[data-preset]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      scriptInput.value = PRESETS[key];
+      updateLineCount();
+      showToast(`Loaded "${btn.textContent}" preset`);
+    });
+  });
+
+  function appendPrefix(prefix) {
+    const current = scriptInput.value;
+    const sep = current.length === 0 || current.endsWith("\n") ? "" : "\n";
+    scriptInput.value = current + sep + prefix + " ";
+    scriptInput.focus();
+    scriptInput.selectionStart = scriptInput.selectionEnd = scriptInput.value.length;
+    updateLineCount();
+  }
+
+  document.getElementById("btnAddMe").addEventListener("click", () => appendPrefix("Me:"));
+  document.getElementById("btnAddGpt").addEventListener("click", () => appendPrefix(state.bot === "gemini" ? "Gemini:" : "GPT:"));
+  document.getElementById("btnAddTitle").addEventListener("click", () => appendPrefix("Title:"));
+  document.getElementById("btnAddSfxTag").addEventListener("click", () => {
+    const cur = scriptInput.value;
+    const tag = uploadedSfx.length > 0 ? uploadedSfx[0].mood : "boom";
+    scriptInput.value = cur + ` [sfx:${tag}]`;
+    scriptInput.focus();
+    updateLineCount();
+  });
+  document.getElementById("btnClear").addEventListener("click", () => {
+    scriptInput.value = "";
+    scriptInput.focus();
+    updateLineCount();
+    showToast("Script cleared");
+  });
+
+  document.querySelectorAll(".seg-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-setting");
+      const val = btn.getAttribute("data-value");
+      state[key] = val;
+      btn.parentElement.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active", "gemini-active"));
+      btn.classList.add(key === "bot" && val === "gemini" ? "gemini-active" : "active");
+    });
+  });
+
+  typingSpeedEl.addEventListener("input", () => {
+    state.typingSpeed = Number(typingSpeedEl.value);
+    typingSpeedVal.textContent = `${state.typingSpeed} chars/s`;
+  });
+  thinkTimeEl.addEventListener("input", () => {
+    state.thinkTime = Number(thinkTimeEl.value);
+    thinkTimeVal.textContent = `${state.thinkTime.toFixed(1)} s`;
+  });
+  pauseTimeEl.addEventListener("input", () => {
+    state.pauseTime = Number(pauseTimeEl.value);
+    pauseTimeVal.textContent = `${state.pauseTime.toFixed(1)} s`;
+  });
+
+  proFxToggle.addEventListener("change", () => { state.proFx = proFxToggle.checked; });
+  document.getElementById("typoToggle").addEventListener("change", (e) => { state.typos = e.target.checked; });
+  document.getElementById("bedToggle").addEventListener("change", (e) => { state.bed = e.target.checked; });
+  sfxToggle.addEventListener("change", () => { state.sfx = sfxToggle.checked; });
+  countdownToggle.addEventListener("change", () => { state.countdown = countdownToggle.checked; });
+  fullscreenToggle.addEventListener("change", () => { state.fullscreen = fullscreenToggle.checked; });
+  cleanTapToggle.addEventListener("change", () => { state.cleanTap = cleanTapToggle.checked; });
+
+  // ================= PLAYBACK ENGINE =================
+  async function waitMs(ms, token) {
+    const step = 40;
+    let elapsed = 0;
+    while (elapsed < ms) {
+      if (token !== runToken) throw new Error("CANCELLED");
+      if (isPaused) {
+        await new Promise(res => { pauseResolver = res; });
+        if (token !== runToken) throw new Error("CANCELLED");
+      }
+      const chunk = Math.min(step, ms - elapsed);
+      await new Promise(res => setTimeout(res, chunk));
+      elapsed += chunk;
+    }
+  }
+
+  async function waitForTap(token) {
+    if (!state.cleanTap) tapPromptPill.style.display = "block";
+    try { await new Promise(res => { tapResolver = res; }); }
+    finally { tapPromptPill.style.display = "none"; tapResolver = null; }
+    if (token !== runToken) throw new Error("CANCELLED");
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function showStudioScene(which) {
+    sceneUser.style.display = which === "user" ? "flex" : "none";
+    sceneGpt.style.display = which === "gpt" ? "flex" : "none";
+    sceneTitle.style.display = which === "title" ? "flex" : "none";
+  }
+
+  function showHudTemporarily() {
+    stageHud.classList.add("visible");
+    clearTimeout(hudHideTimer);
+    if (!isPaused) hudHideTimer = setTimeout(() => stageHud.classList.remove("visible"), 3200);
+  }
+
+  function tryEnterFullscreen() {
+    if (!state.fullscreen) return;
+    try {
+      const el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    } catch (_) {}
+  }
+
+  function tryExitFullscreen() {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    } catch (_) {}
+  }
+
+  async function typeIntoPill(targetEl, micEl, waveEl, sendBtnEl, text, sfxTag, token) {
+    const chars = Array.from(text);
+    const placeholder = activeBot === "gemini" ? "Ask Gemini" : (activeBot === "grok" ? "Ask Grok anything" : "Ask ChatGPT");
+
+    sendBtnEl.classList.remove("ready", "pressed");
+    micEl.style.display = "flex";
+    waveEl.style.display = activeBot === "gemini" ? "none" : "flex";
+    targetEl.innerHTML = `<span class="pill-placeholder">${placeholder}</span>`;
+    await waitMs(350, token);
+
+    let typed = "";
+    targetEl.innerHTML = `<span class="typing-cursor"></span>`;
+    await waitMs(180, token);
+
+    const speechPromise = speakLine("user", text, token);
+    const baseDelay = 1000 / state.typingSpeed;
+
+    const NEAR = {q:"wa",w:"qes",e:"wrd",r:"etf",t:"ryg",y:"tuh",u:"yij",i:"uok",o:"ipl",p:"ol",a:"qsz",s:"adw",d:"sfe",f:"dgr",g:"fht",h:"gjy",j:"hku",k:"jli",l:"kop",z:"asx",x:"zsc",c:"xdv",v:"cfb",b:"vgn",n:"bhm",m:"nj"};
+    const useTypos = state.typos && chars.length > 14;
+    let typoBudget = useTypos ? (chars.length > 40 ? 2 : 1) : 0;
+    const render = () => {
+      targetEl.innerHTML = `${escapeHtml(typed)}<span class="typing-cursor"></span>`;
+      micEl.style.display = "none";
+      waveEl.style.display = "none";
+      sendBtnEl.classList.add("ready");
+    };
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i];
+      const lower = c.toLowerCase();
+      // Occasional typo: wrong neighbour key, pause, backspace, retype
+      if (typoBudget > 0 && i > 3 && i < chars.length - 3 && NEAR[lower] && Math.random() < 0.06) {
+        typoBudget--;
+        const wrong = NEAR[lower][Math.floor(Math.random() * NEAR[lower].length)];
+        typed += (c === lower ? wrong : wrong.toUpperCase());
+        render(); playKeyClick(wrong);
+        await waitMs(baseDelay * (1.6 + Math.random() * 1.6), token);
+        typed = typed.slice(0, -1);
+        render(); playKeyClick("\b");
+        await waitMs(baseDelay * (0.9 + Math.random() * 0.6), token);
+      }
+      typed += c;
+      render();
+      if (c.trim() !== "" || c === " ") playKeyClick(c);
+      let jitter = baseDelay * (0.72 + Math.random() * 0.56);
+      if (state.typos) {
+        if (/[,.!?]/.test(c)) jitter += 140 + Math.random() * 200;
+        else if (c === " ") jitter += Math.random() < 0.18 ? 90 + Math.random() * 160 : 0;
+      }
+      await waitMs(jitter, token);
+    }
+
+    await speechPromise;
+    if (token !== runToken) throw new Error("CANCELLED");
+
+    if (sfxTag) {
+      playUploadedSfxByTag(sfxTag);
+      triggerProEditFx(text, sfxTag);
+    }
+
+    await waitMs(260, token);
+    sendBtnEl.classList.add("pressed");
+    playSendPop();
+    await waitMs(140, token);
+    sendBtnEl.classList.remove("pressed", "ready");
+    micEl.style.display = "flex";
+    waveEl.style.display = activeBot === "gemini" ? "none" : "flex";
+    targetEl.innerHTML = `<span class="pill-placeholder">${placeholder}</span>`;
+  }
+
+  let camTickHook = null;
+  async function streamGptText(targetEl, text, token, hl) {
+    const chars = Array.from(text);
+    let shown = "";
+    const speechPromise = speakLine("gpt", text, token);
+    for (let i = 0; i < chars.length; i++) {
+      shown += chars[i];
+      targetEl.innerHTML = (hl ? renderHl(shown, hl.ranges) : escapeHtml(shown)) + '<span class="gpt-stream-dot"></span>'
+        + (hl && hl.stable ? '<span style="visibility:hidden">' + escapeHtml(text.slice(shown.length)) + '</span>' : '');
+      if (camTickHook && i % 8 === 0) camTickHook(i, chars.length);
+      if (hl) {
+        const hi = hl.ranges.findIndex(r => r[1] === shown.length);
+        if (hi >= 0) await hl.onDone(hi);
+      }
+      // Comedic "..." micro-pause right before delivering the punchline!
+      const isEllipsisEnd = shown.endsWith("...") && i < chars.length - 2;
+      if (isEllipsisEnd) {
+        await waitMs(520, token);
+      } else {
+        const delay = chars[i] === " " ? 18 : 24 + Math.random() * 14;
+        await waitMs(delay, token);
+      }
+    }
+    if (hl) targetEl.innerHTML = renderHl(text, hl.ranges); else targetEl.textContent = text;
+    return speechPromise;
+  }
+
+  // ================= MEME IMAGES ENGINE (AUTO-ANALYZE + MANUAL SCENE PICKER) =================
+  const memeUploadInput = document.getElementById("memeUploadInput");
+  const memeGridEl = document.getElementById("memeGrid");
+  const memeMoodSummaryEl = document.getElementById("memeMoodSummary");
+  const missingMemesBox = document.getElementById("missingMemesBox");
+  const sceneAssignList = document.getElementById("sceneAssignList");
+  const btnToggleSceneAssign = document.getElementById("btnToggleSceneAssign");
+  const memeOverlay = document.getElementById("memeOverlay");
+  const memeOverlayImg = document.getElementById("memeOverlayImg");
+
+  const MEME_MOODS = ["shock", "roast", "huh", "sad", "suspense", "laugh", "sigma", "angry", "awkward", "other"];
+  const MEME_DOWNLOAD_HINTS = {
+    shock: 'Download a "Shocked Pikachu", "Surprised Cat", or "Vine Boom Face" meme image',
+    roast: 'Download a "Skull Emoji / Destroyed", "Emotional Damage", or "Supa Hot Fire" meme image',
+    huh: 'Download a "The Rock Eyebrow Raise", "Confused Cat (Huh)", or "Side Eye Dog" meme image',
+    sad: 'Download a "Sad Crying Cat", "Boowomp SpongeBob", or "Sad Pablo Escobar" meme image',
+    suspense: 'Download a "Prowler Goku", "Mr. Incredible Uncanny", or "Side-Eye Monkey" meme image',
+    laugh: 'Download a "Risitas Laughing", "Wheezing Cat", or "Skeleton Laughing" meme image',
+    sigma: 'Download a "Gigachad / Sigma", "Patrick Bateman", or "Sunglasses Cat" meme image',
+    angry: 'Download a "Angry Cat", "Triggered Meme", or "Rage Face" meme image',
+    awkward: 'Download a "Awkward Monkey Puppet", "Hide the Pain Harold", or "Staring Hamster" meme image'
+  };
+
+  let uploadedMemes = []; // { id, name, mood, url, imgEl }
+  let manualSceneMemes = {}; // { stepIdx: memeId }
+  let lastUsedMemeId = "";
+  let memeOverlayTimer = null;
+
+  function classifyMemeFilename(name) {
+    const l = name.toLowerCase();
+    if (/(shock|pikachu|surpris|gasp|omg|jaw|wide|wtf|wideeyes)/i.test(l)) return "shock";
+    if (/(roast|skull|fire|burn|cooked|damage|destroyed|boom|clown|nerd|ratio)/i.test(l)) return "roast";
+    if (/(huh|confus|rock|eyebrow|sideeye|side-eye|what|dog|stare|math)/i.test(l)) return "huh";
+    if (/(sad|cry|crying|cat_sad|boowomp|tears|broken|depress|sorry|pain|please)/i.test(l)) return "sad";
+    if (/(prowler|uncanny|creepy|horror|fnaf|goku|sus|suspense|dark|eyes|watching)/i.test(l)) return "suspense";
+    if (/(laugh|haha|lmao|risitas|wheeze|kekw|funny|smile|grin)/i.test(l)) return "laugh";
+    if (/(sigma|chad|gigachad|boss|king|cool|sunglass|bateman|rizz|flex)/i.test(l)) return "sigma";
+    if (/(angry|mad|rage|furious|scream|yell|bonk|slap|fight)/i.test(l)) return "angry";
+    if (/(awkward|puppet|monkey|harold|hamster|cricket|bruh|silence|deadpan)/i.test(l)) return "awkward";
+    return "other";
+  }
+
+  function analyzeMemeVisualMood(imgEl) {
+    try {
+      const c = document.createElement("canvas");
+      c.width = 24; c.height = 24;
+      const g = c.getContext("2d");
+      g.drawImage(imgEl, 0, 0, 24, 24);
+      const d = g.getImageData(0, 0, 24, 24).data;
+      let rSum = 0, gSum = 0, bSum = 0, satSum = 0, lumSum = 0;
+      const n = 24 * 24;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] / 255, gr = d[i + 1] / 255, b = d[i + 2] / 255;
+        rSum += r; gSum += gr; bSum += b;
+        const max = Math.max(r, gr, b), min = Math.min(r, gr, b);
+        lumSum += (max + min) / 2;
+        satSum += max === 0 ? 0 : (max - min) / max;
+      }
+      const avgLum = lumSum / n;
+      const avgSat = satSum / n;
+      const avgR = rSum / n, avgB = bSum / n;
+      if (avgLum < 0.28) return "suspense";
+      if (avgSat < 0.18) return "sad";
+      if (avgR > avgB + 0.14 && avgSat > 0.35) return "roast";
+      if (avgLum > 0.62 && avgSat > 0.28) return "shock";
+      return "huh";
+    } catch (_) {
+      return "huh";
+    }
+  }
+
+  function detectLineMemeMood(text, sfxTag) {
+    const s = (sfxTag || "").toLowerCase();
+    const l = text.toLowerCase();
+    const letters = text.replace(/[^a-zA-Z]/g, "");
+    const isAllCaps = letters.length >= 6 && letters === letters.toUpperCase();
+    if (["boowomp", "sadmeow", "sadviolin"].includes(s) || /😭|🥺|💔|\b(sorry|please|beg|cry|sad|lonely|broke|poor|spare me)\b/i.test(l)) return "sad";
+    if (["prowler", "fnaf", "undertaker", "heartbeat", "gasp"].includes(s) || /👀|🔪|\b(secret|behind you|watching|hack|address|camera|police|traced|wi-fi|printer)\b/i.test(l)) return "suspense";
+    if (["shock", "alarm", "siren", "windowsxp", "xperror"].includes(s) || /😱|😨|🤯|\b(what?!|no way|excuse me|dance\?!|deleted)\b/i.test(l)) return "shock";
+    if (isAllCaps || ["boom", "metalpipe", "bonk", "hellnah", "wth", "vine"].includes(s) || /[💀🔥💥]/.test(text) || /\b(roast|cooked|skill issue|ratio|delulu|stupid|dumb|trash|adopted|unemployed|don't have a body)\b/i.test(l)) return "roast";
+    if (["laugh"].includes(s) || /[😂🤣]/.test(text) || /\b(lmao|haha|hilarious)\b/i.test(l)) return "laugh";
+    if (["rizz", "sigma"].includes(s) || /[😎🕶️👑🗿]/.test(text) || /\b(easy|genius|king|god|obviously|smarter)\b/i.test(l)) return "sigma";
+    if (/[😡🤬]/.test(text) || /\b(shut up|hate|angry|fight)\b/i.test(l)) return "angry";
+    if (["huh", "crickets", "bruh", "recordscratch"].includes(s) || /[🤨😐🤔]/.test(text) || /\?\?|\.\.\.|\b(huh|wait|bruh|seriously)\b/i.test(l)) return "huh";
+    return null;
+  }
+
+  function findMatchingMeme(tagOrMood) {
+    if (!tagOrMood || uploadedMemes.length === 0) return null;
+    const q = tagOrMood.toLowerCase();
+    // Exact id or filename match
+    let exact = uploadedMemes.find(m => m.id === tagOrMood || m.name.toLowerCase().includes(q));
+    if (exact) return exact;
+    // Mood bucket match (rotate so it doesn't repeat back-to-back)
+    const pool = uploadedMemes.filter(m => m.mood === q);
+    if (pool.length > 0) {
+      const fresh = pool.filter(m => m.id !== lastUsedMemeId);
+      const chosen = fresh.length > 0 ? fresh[Math.floor(Math.random() * fresh.length)] : pool[0];
+      lastUsedMemeId = chosen.id;
+      return chosen;
+    }
+    return null;
+  }
+
+  function renderMissingMemeSuggestions() {
+    const steps = parseScript(scriptInput.value);
+    const missing = [];
+    const seenMoods = new Set();
+    steps.forEach((step, idx) => {
+      if (step.role === "switch_bot" || step.role === "title") return;
+      if (manualSceneMemes[idx]) return;
+      const neededMood = step.img || detectLineMemeMood(step.text, step.sfx);
+      if (neededMood && !findMatchingMeme(neededMood) && !seenMoods.has(neededMood)) {
+        seenMoods.add(neededMood);
+        const hint = MEME_DOWNLOAD_HINTS[neededMood] || `Download a "${neededMood}" reaction meme image`;
+        missing.push(`<li><strong>Scene #${idx + 1} (${neededMood}):</strong> ${hint}</li>`);
+      }
+    });
+    if (missing.length > 0) {
+      missingMemesBox.style.display = "block";
+      missingMemesBox.innerHTML = `<strong>Missing Meme Images to Download for This Script:</strong><ul class="missing-memes-list">${missing.slice(0, 6).join("")}</ul>`;
+    } else {
+      missingMemesBox.style.display = "none";
+      missingMemesBox.innerHTML = "";
+    }
+  }
+
+  function renderSceneAssignList() {
+    const steps = parseScript(scriptInput.value);
+    sceneAssignList.innerHTML = "";
+    if (steps.length === 0) return;
+    steps.forEach((step, idx) => {
+      if (step.role === "switch_bot") return;
+      const row = document.createElement("div");
+      row.className = "scene-assign-row";
+      const label = document.createElement("span");
+      label.className = "scene-assign-text";
+      const who = step.role === "user" ? "Me" : (step.role === "title" ? "Title" : "AI");
+      label.textContent = `#${idx + 1} ${who}: ${step.text}`;
+      const sel = document.createElement("select");
+      sel.className = "scene-assign-select";
+      const optAuto = document.createElement("option");
+      optAuto.value = "";
+      optAuto.textContent = step.img ? `Auto ([img:${step.img}])` : "Auto / None";
+      sel.appendChild(optAuto);
+      uploadedMemes.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = `${m.mood}: ${m.name.slice(0, 18)}`;
+        if (manualSceneMemes[idx] === m.id) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener("change", () => {
+        if (sel.value) manualSceneMemes[idx] = sel.value;
+        else delete manualSceneMemes[idx];
+        renderMissingMemeSuggestions();
+      });
+      row.appendChild(label);
+      row.appendChild(sel);
+      sceneAssignList.appendChild(row);
+    });
+  }
+
+  function renderMemeLibrary() {
+    memeGridEl.innerHTML = "";
+    if (uploadedMemes.length === 0) {
+      memeMoodSummaryEl.style.display = "none";
+      memeGridEl.innerHTML = '<span class="empty-saved" style="grid-column:1/-1;">No meme images uploaded yet. Tap "+ Upload Meme Images" to add reaction pics!</span>';
+    } else {
+      memeMoodSummaryEl.style.display = "flex";
+      const counts = {};
+      uploadedMemes.forEach(m => { counts[m.mood] = (counts[m.mood] || 0) + 1; });
+      memeMoodSummaryEl.innerHTML = `<span class="mood-badge"><strong>${uploadedMemes.length}</strong> meme pics</span>` +
+        Object.keys(counts).map(k => `<span class="mood-badge">${k}: <strong>${counts[k]}</strong></span>`).join("");
+
+      uploadedMemes.forEach(m => {
+        const card = document.createElement("div");
+        card.className = "meme-card";
+        const img = document.createElement("img");
+        img.className = "meme-thumb";
+        img.src = m.url;
+        img.alt = m.name;
+        const nameEl = document.createElement("div");
+        nameEl.className = "meme-name";
+        nameEl.textContent = m.name;
+        const row = document.createElement("div");
+        row.className = "meme-card-row";
+        const sel = document.createElement("select");
+        sel.className = "meme-mood-sel";
+        MEME_MOODS.forEach(mood => {
+          const opt = document.createElement("option");
+          opt.value = mood;
+          opt.textContent = mood;
+          if (m.mood === mood) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        sel.addEventListener("change", () => {
+          m.mood = sel.value;
+          renderMemeLibrary();
+        });
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "meme-del-btn";
+        del.textContent = "×";
+        del.addEventListener("click", () => {
+          URL.revokeObjectURL(m.url);
+          uploadedMemes = uploadedMemes.filter(x => x.id !== m.id);
+          Object.keys(manualSceneMemes).forEach(k => { if (manualSceneMemes[k] === m.id) delete manualSceneMemes[k]; });
+          renderMemeLibrary();
+        });
+        row.appendChild(sel);
+        row.appendChild(del);
+        card.appendChild(img);
+        card.appendChild(nameEl);
+        card.appendChild(row);
+        memeGridEl.appendChild(card);
+      });
+    }
+    renderSceneAssignList();
+    renderMissingMemeSuggestions();
+  }
+
+  function runAutoMatchMemes() {
+    const rawLines = scriptInput.value.split(/\r?\n/);
+    let matched = 0;
+    let missingCount = 0;
+    let cooldown = 0;
+
+    const updated = rawLines.map(line => {
+      const trimmed = line.trim();
+      if (!trimmed || /^\[bot\s*:/i.test(trimmed) || /\[img\s*:/i.test(trimmed)) return line;
+      const parsed = extractSfxFromLine(trimmed.replace(/^(me|user|you|gpt|chatgpt|ai|bot|gemini|grok|title|part|card)\s*:\s*/i, ""));
+      const hasSfx = !!parsed.sfx;
+      if (state.memePairMode === "both" && !hasSfx) return line;
+      if (cooldown > 0) { cooldown--; return line; }
+
+      const mood = detectLineMemeMood(parsed.text, parsed.sfx);
+      if (mood) {
+        if (findMatchingMeme(mood)) {
+          matched++;
+          cooldown = 1;
+          return `${trimmed} [img:${mood}]`;
+        } else {
+          missingCount++;
+        }
+      }
+      return line;
+    });
+
+    scriptInput.value = updated.join("\n");
+    updateLineCount();
+    renderMemeLibrary();
+    if (matched > 0) {
+      showToast(`Matched ${matched} meme image scene(s)!${missingCount > 0 ? " See download hints below." : ""}`);
+    } else if (uploadedMemes.length === 0) {
+      showToast("Upload meme pics first — check download hints below!");
+    } else {
+      showToast("No extra meme spots matched — check download hints or assign manually!");
+    }
+  }
+
+  document.getElementById("btnUploadMemes").addEventListener("click", () => memeUploadInput.click());
+  document.getElementById("btnAutoMatchMemes").addEventListener("click", runAutoMatchMemes);
+  document.getElementById("btnStripImgTags").addEventListener("click", () => {
+    scriptInput.value = scriptInput.value.replace(/\s*\[img\s*:[^\]]+\]/gi, "");
+    manualSceneMemes = {};
+    updateLineCount();
+    renderMemeLibrary();
+    showToast("Cleared all meme image tags & manual picks");
+  });
+  btnToggleSceneAssign.addEventListener("click", () => {
+    const open = sceneAssignList.classList.toggle("open");
+    btnToggleSceneAssign.textContent = open ? "Hide Scenes" : "Show Scenes";
+    if (open) renderSceneAssignList();
+  });
+
+  memeUploadInput.addEventListener("change", (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    let pending = files.length;
+    files.forEach(file => {
+      const url = URL.createObjectURL(file);
+      const imgEl = new Image();
+      const id = "meme_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      let mood = classifyMemeFilename(file.name);
+      imgEl.onload = () => {
+        if (mood === "other") mood = analyzeMemeVisualMood(imgEl);
+        uploadedMemes.push({ id, name: file.name, mood, url, imgEl });
+        pending--;
+        if (pending === 0) {
+          renderMemeLibrary();
+          showToast(`Analyzed & loaded ${files.length} meme image(s)!`);
+        }
+      };
+      imgEl.onerror = () => {
+        pending--;
+        if (pending === 0) renderMemeLibrary();
+      };
+      imgEl.src = url;
+    });
+    memeUploadInput.value = "";
+  });
+
+  scriptInput.addEventListener("input", () => {
+    renderMissingMemeSuggestions();
+    if (sceneAssignList.classList.contains("open")) renderSceneAssignList();
+  });
+
+  function getMemeForStep(step, stepIdx) {
+    if (manualSceneMemes[stepIdx]) {
+      const m = uploadedMemes.find(x => x.id === manualSceneMemes[stepIdx]);
+      if (m) return m;
+    }
+    if (step.img) return findMatchingMeme(step.img);
+    if (uploadedMemes.length > 0 && state.memePairMode === "both" && step.sfx) {
+      const mood = detectLineMemeMood(step.text, step.sfx);
+      if (mood) return findMatchingMeme(mood);
+    }
+    return null;
+  }
+
+  function showDomMemeOverlay(meme, durationMs) {
+    clearTimeout(memeOverlayTimer);
+    if (!meme) {
+      memeOverlay.classList.remove("show");
+      return;
+    }
+    memeOverlayImg.src = meme.url;
+    memeOverlay.classList.add("show");
+    memeOverlayTimer = setTimeout(() => {
+      memeOverlay.classList.remove("show");
+    }, durationMs || 1500);
+  }
+
+  renderMemeLibrary();
+
+  // ================= CLEAN 2D ZOOM HELPER (ZERO 3D / ZERO TILT) =================
+  function setCinemaShot(origin, scaleVal, modeClass) {
+    cinemaContainer.classList.remove("cam-snap", "cam-creep", "cam-pan", "cam-shake", "fx-sad");
+    if (modeClass) cinemaContainer.classList.add(modeClass);
+    cinemaContainer.style.transformOrigin = origin;
+    void cinemaContainer.offsetWidth;
+    cinemaContainer.style.transform = `scale(${scaleVal})`;
+  }
+
+
+
+  // ================= VIRTUAL FOLLOW-CAM =================
+  const cam = { s: 1, tx: 0, ty: 0 };
+  function camSet(s, tx, ty, ms, ease) {
+    cam.s = s; cam.tx = tx; cam.ty = ty;
+    cinemaContainer.style.transition = ms > 0 ? `transform ${ms}ms ${ease || "cubic-bezier(0.22, 1, 0.36, 1)"}` : "none";
+    cinemaContainer.style.transformOrigin = "50% 50%";
+    cinemaContainer.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${s.toFixed(3)})`;
+  }
+  function camHome(ms) { camSet(1, 0, 0, ms == null ? 450 : ms); }
+  // The visible stage = stage element clipped to the real screen (never trusts an oversized/odd stage box)
+  function stageRect() {
+    const r = stageView.getBoundingClientRect();
+    const vw = (window.visualViewport && window.visualViewport.width) || window.innerWidth;
+    const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+    const l = Math.max(r.left, 0), t = Math.max(r.top, 0);
+    const rr = Math.min(r.right || vw, vw), bb = Math.min(r.bottom || vh, vh);
+    return { left: l, top: t, width: Math.max(1, rr - l), height: Math.max(1, bb - t) };
+  }
+  function stageSize() {
+    const r = stageRect();
+    return { w: r.width, h: r.height };
+  }
+  // Centre an element in frame. Zoom is capped so the element never gets cropped sideways.
+  // yBias shifts the target (-0.2 = element sits a bit above centre)
+  function camFocus(el, scale, ms, yBias, ease) {
+    const st = stageSize();
+    const fitS = (st.w * 0.97) / Math.max(el.offsetWidth, 40);
+    const sc = Math.max(1, Math.min(scale, fitS));
+    const cr = cinemaContainer.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const k = cam.s || 1;
+    const dx = ((er.left + er.width / 2) - (cr.left + cr.width / 2)) / k;
+    const dy = ((er.top + er.height / 2) - (cr.top + cr.height / 2)) / k - (yBias || 0) * cinemaContainer.offsetHeight;
+    camSet(sc, -dx * sc, -dy * sc, ms, ease);
+    return sc;
+  }
+  // Measure how big the FINAL text will be (so the camera can frame it before it finishes streaming)
+  function measureText(el, text) {
+    const cs = getComputedStyle(el);
+    const m = document.createElement("div");
+    m.style.cssText = `position:fixed;left:-99999px;top:0;visibility:hidden;white-space:pre-wrap;word-break:break-word;width:${el.clientWidth}px;font:${cs.font};line-height:${cs.lineHeight};letter-spacing:${cs.letterSpacing}`;
+    m.textContent = text;
+    document.body.appendChild(m);
+    const r = document.createRange();
+    r.selectNodeContents(m);
+    let w = 0;
+    for (const q of r.getClientRects()) w = Math.max(w, q.width);
+    const h = m.offsetHeight;
+    m.remove();
+    return { w: Math.ceil(w) || el.clientWidth, h: h || 30 };
+  }
+  // Frame the final text block of `el` (left-aligned text) at up to maxS zoom, filling `fill` of the frame
+  function camFocusText(el, text, maxS, ms, yBias, ease, fill) {
+    const st = stageSize();
+    const m = measureText(el, text);
+    if (el === cinemaBotText) {
+      // include the thumbs-up/copy icon row under the reply so it is never cropped
+      m.w = Math.max(m.w, cinemaBotIcons.scrollWidth || 0, 150);
+      m.h += 44;
+    }
+    const f = fill || 0.86;
+    const cr = cinemaContainer.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const k = cam.s || 1;
+    let leftExtra = 0;
+    if (el === cinemaBotText && cinemaGeminiRing.offsetParent !== null) {
+      leftExtra = Math.max(0, (er.left - cinemaGeminiRing.getBoundingClientRect().left) / k);
+    }
+    const totalW = m.w + leftExtra;
+    const sc = Math.max(1, Math.min(maxS, (st.w * f) / Math.max(totalW, 60), (st.h * 0.8) / Math.max(m.h, 30)));
+    const dx = (er.left - (cr.left + cr.width / 2)) / k + (m.w - leftExtra) / 2;
+    const dy = (er.top - (cr.top + cr.height / 2)) / k + m.h / 2 - (yBias || 0) * cinemaContainer.offsetHeight;
+    camSet(sc, -dx * sc, -dy * sc, ms, ease);
+    return sc;
+  }
+  function camShake() {
+    cinemaContainer.classList.remove("cam-shake");
+    void cinemaContainer.offsetWidth;
+    cinemaContainer.classList.add("cam-shake");
+    setTimeout(() => cinemaContainer.classList.remove("cam-shake"), 260);
+  }
+  // Competitor format: clean, stable 16:9 sizing with safe margins (zero giant blowups or clipped icons)
+  const camCfg = { typeZoom: 1.35, typeCol: 560, inputLH: 22, replyLH: 26 };
+  function renderedLineHeight(el) {
+    const prevT = cinemaContainer.style.transform;
+    const prevTr = cinemaContainer.style.transition;
+    cinemaContainer.style.transition = "none";
+    cinemaContainer.style.transform = "none";
+    void cinemaContainer.offsetWidth;
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;left:0;top:0;";
+    probe.textContent = "Hg";
+    el.appendChild(probe);
+    const h = probe.getBoundingClientRect().height;
+    probe.remove();
+    cinemaContainer.style.transform = prevT;
+    cinemaContainer.style.transition = prevTr;
+    return h > 8 ? h : 22;
+  }
+  function setupCamCfg() {
+    const st = stageSize();
+    const isLandscape = st.w > st.h;
+    const mult = parseFloat(state.camText) || 1;
+    camCfg.inputLH = renderedLineHeight(cinemaInputText);
+    camCfg.replyLH = renderedLineHeight(cinemaBotText);
+    // Clean, balanced 16:9 typing zoom (capped so the pill never blows up or wraps into a tall narrow box)
+    const targetFrac = isLandscape ? 0.062 : 0.042;
+    const maxZ = isLandscape ? 1.75 : 1.55;
+    camCfg.typeZoom = Math.max(1.0, Math.min(maxZ, (targetFrac * st.h * mult) / camCfg.inputLH));
+    const minCol = isLandscape ? Math.min(540, Math.round(st.w * 0.72)) : 280;
+    camCfg.typeCol = Math.max(minCol, Math.min(760, Math.round((0.84 * st.w) / camCfg.typeZoom)));
+    // Re-cap zoom so the full pill width ALWAYS fits cleanly inside 86% of the frame width
+    camCfg.typeZoom = Math.max(1.0, Math.min(camCfg.typeZoom, (0.86 * st.w) / camCfg.typeCol));
+    return camCfg.typeCol;
+  }
+  function replyZoomFor(text) {
+    const st = stageSize();
+    const isLandscape = st.w > st.h;
+    const n = text.length;
+    const frac = isLandscape
+      ? (n <= 18 ? 0.088 : n <= 40 ? 0.076 : n <= 80 ? 0.066 : n <= 140 ? 0.058 : 0.050)
+      : (n <= 18 ? 0.058 : n <= 40 ? 0.050 : n <= 80 ? 0.044 : n <= 140 ? 0.038 : 0.034);
+    const mult = parseFloat(state.camText) || 1;
+    const maxZ = isLandscape ? 2.15 : 1.85;
+    return Math.max(1.0, Math.min(maxZ, (frac * st.h * mult) / camCfg.replyLH));
+  }
+  function camNow() {
+    try {
+      const mtx = new DOMMatrix(getComputedStyle(cinemaContainer).transform);
+      return { s: mtx.a || 1, tx: mtx.e || 0, ty: mtx.f || 0 };
+    } catch (_) { return { s: cam.s, tx: cam.tx, ty: cam.ty }; }
+  }
+  // Place a block stably using pure 1:1 un-transformed measurements on hard cuts (immune to jitter & left-edge clipping!)
+  function camFrameBlock(el, scale, anchorY, ms, ease, o) {
+    o = o || {};
+    const st = stageRect();
+    let now;
+    if (!ms) {
+      cinemaContainer.style.transition = "none";
+      cinemaContainer.style.transform = "none";
+      void cinemaContainer.offsetWidth;
+      now = { s: 1, tx: 0, ty: 0 };
+    } else {
+      now = camNow();
+    }
+    const cr = cinemaContainer.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const c0x = cr.left + cr.width / 2 - now.tx;
+    const c0y = cr.top + cr.height / 2 - now.ty;
+    const bh = o.h || el.offsetHeight;
+    const bw = o.w || el.offsetWidth;
+    const leftPad = o.leftExtra || 0;
+    // Clamp scale so element + icon never overflow width (86%) or height (76%)
+    const maxFitW = (st.width * 0.86) / Math.max(bw + leftPad, 60);
+    const maxFitH = (st.height * 0.76) / Math.max(bh, 30);
+    const safeScale = Math.max(1.0, Math.min(scale, maxFitW, maxFitH));
+
+    let tx;
+    if (o.centerX) {
+      const pCx = ((er.left + er.width / 2) - (cr.left + cr.width / 2)) / now.s;
+      tx = (st.left + st.width * 0.5) - c0x - safeScale * pCx;
+    } else {
+      const pL = (er.left - (cr.left + cr.width / 2)) / now.s - leftPad;
+      tx = (st.left + st.width * 0.08) - c0x - safeScale * pL;
+    }
+    const pT = (er.top - (cr.top + cr.height / 2)) / now.s;
+    const ty = (st.top + st.height * anchorY) - c0y - safeScale * (pT + bh / 2);
+    camSet(safeScale, tx, ty, ms, ease);
+    return safeScale;
+  }
+  // Smooth zoom in place on one element (the highlighted word)
+  function camZoomAbout(el, scale, ms, ease) {
+    const now = camNow();
+    const cr = cinemaContainer.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const c0x = cr.left + cr.width / 2 - now.tx, c0y = cr.top + cr.height / 2 - now.ty;
+    const pX = ((er.left + er.width / 2) - (cr.left + cr.width / 2)) / now.s;
+    const pY = ((er.top + er.height / 2) - (cr.top + cr.height / 2)) / now.s;
+    camSet(scale, (er.left + er.width / 2) - c0x - scale * pX, (er.top + er.height / 2) - c0y - scale * pY, ms, ease);
+  }
+  function isPunchLine(text, sfx) {
+    const letters = text.replace(/[^a-zA-Z]/g, "");
+    const caps = letters.length >= 4 && letters === letters.toUpperCase();
+    return caps || /!/.test(text) || ["boom", "shock", "siren", "huh"].includes((sfx || "").toLowerCase());
+  }
+
+  async function runPlayback(useCountdown) {
+    const steps = parseScript(scriptInput.value);
+    steps.forEach(st => { if (st.role !== "gpt" || state.camera !== "follow") st.text = st.text.replace(/==(.+?)==/g, "$1"); });
+    if (steps.length === 0) {
+      showToast("Add at least one line to your script first!");
+      return;
+    }
+
+    ensureAudio();
+    stopSpeech();
+    stopBgmLoop();
+    stopActiveSfx();
+    resetCameraFx();
+    showDomMemeOverlay(null);
+    tryEnterFullscreen();
+    const token = ++runToken;
+    isPaused = false;
+    btnHudPause.textContent = "Pause";
+    stageHud.classList.remove("visible");
+
+    applyBotTheme(state.bot);
+    cinemaContainer.style.display = (state.camera === "cinema" || state.camera === "follow") ? "flex" : "none";
+    studioContainer.style.display = state.camera === "studio" ? "flex" : "none";
+    threadContainer.style.display = state.camera === "thread" ? "flex" : "none";
+    threadMessages.innerHTML = "";
+    cinemaUserRow.classList.remove("show");
+    cinemaBotText.textContent = "";
+    cinemaBotIcons.classList.remove("visible");
+    cinemaContainer.style.maxWidth = "";
+    camHome(0);
+    cinemaInputWrap.style.visibility = "";
+    cinemaContainer.classList.toggle("follow-stable", state.camera === "follow");
+    cinemaThinkingDot.style.visibility = "";
+    camTickHook = null;
+    showStudioScene("none");
+
+    editorView.style.display = "none";
+    stickyBar.style.display = "none";
+    stageView.style.display = "block";
+    if (state.camera === "follow") {
+      cinemaContainer.style.maxWidth = setupCamCfg() + "px";
+    }
+
+    try {
+      if (useCountdown) {
+        countdownOverlay.style.display = "flex";
+        for (let c = 3; c >= 1; c--) {
+          countdownNumber.textContent = String(c);
+          await waitMs(900, token);
+        }
+        countdownOverlay.style.display = "none";
+      } else {
+        countdownOverlay.style.display = "none";
+      }
+
+      startBgmLoop();
+      startBed();
+
+      for (let idx = 0; idx < steps.length; idx++) {
+        const step = steps[idx];
+
+        if (step.role === "switch_bot") {
+          applyBotTheme(step.bot);
+          continue;
+        }
+        if (step.botHint) {
+          applyBotTheme(step.botHint);
+        }
+
+        hudProgress.textContent = `${idx + 1} / ${steps.length}`;
+        resetCameraFx();
+
+        if (state.camera === "follow") {
+          const matchedMeme = getMemeForStep(step, idx);
+          if (step.role === "title") {
+            cinemaContainer.style.display = "none";
+            studioContainer.style.display = "flex";
+            titleCardText.textContent = step.text;
+            showStudioScene("title");
+            if (step.sfx) playUploadedSfxByTag(step.sfx);
+            if (matchedMeme) showDomMemeOverlay(matchedMeme, 1400);
+            if (state.mode === "tap") await waitForTap(token);
+            else await waitMs(Math.max(1800, state.pauseTime * 1000), token);
+            showStudioScene("none");
+            studioContainer.style.display = "none";
+            cinemaContainer.style.display = "flex";
+          } else if (step.role === "user") {
+            // SCENE: typing. Hard cut, left-aligned pill, then a very slow push-in
+            cinemaUserRow.classList.remove("show");
+            cinemaBotText.textContent = "";
+            cinemaBotIcons.classList.remove("visible");
+            cinemaThinkingDot.style.visibility = "hidden";
+            cinemaGrokGrid.classList.remove("active");
+            cinemaGeminiRing.classList.remove("active");
+            cinemaGeminiArc.style.display = "none";
+            cinemaInputWrap.style.visibility = "visible";
+            setupCamCfg();
+            cinemaContainer.style.maxWidth = camCfg.typeCol + "px";
+            const baseTypeScale = camFrameBlock(cinemaInputWrap, camCfg.typeZoom, 0.50, 0, null, { centerX: true });
+            await waitMs(60, token);
+            camFrameBlock(cinemaInputWrap, baseTypeScale * 1.025, 0.50, 4500, "linear", { centerX: true });
+            await typeIntoPill(cinemaInputText, cinemaMicIcon, cinemaVoiceWave, cinemaSendBtn, step.text, null, token);
+            cinemaInputWrap.style.visibility = "hidden";
+            if (step.sfx) playUploadedSfxByTag(step.sfx);
+            if (matchedMeme) {
+              showDomMemeOverlay(matchedMeme, 1350);
+              await waitMs(1350, token);
+            } else {
+              await waitMs(150, token);
+            }
+          } else {
+            // SCENE: reply. Hard cut to a fixed frame sized for the FINAL text, so nothing moves while it streams
+            const hl = parseHighlights(step.text);
+            const plain = hl.plain;
+            const SMOOTH = "cubic-bezier(0.25, 0.8, 0.25, 1)";
+            const stz = stageSize();
+            cinemaUserRow.classList.remove("show");
+            cinemaInputWrap.style.visibility = "hidden";
+            cinemaBotIcons.classList.remove("visible");
+            cinemaGrokGrid.classList.toggle("active", activeBot === "grok");
+            cinemaGeminiRing.classList.toggle("active", activeBot === "gemini");
+            cinemaGeminiArc.style.display = "block";
+            cinemaThinkingDot.style.visibility = activeBot === "chatgpt" ? "visible" : "hidden";
+
+            setupCamCfg();
+            const s0 = replyZoomFor(plain);
+            cinemaContainer.style.transition = "none";
+            cinemaContainer.style.transform = "none";
+            cinemaContainer.style.maxWidth = Math.max(360, Math.min(820, Math.round((0.84 * stz.w) / s0))) + "px";
+            cinemaBotText.innerHTML = '<span style="visibility:hidden">' + escapeHtml(plain) + "</span>";
+            void cinemaContainer.offsetWidth;
+            const m = measureText(cinemaBotText, plain);
+            const iconsW = cinemaBotIcons.scrollWidth || 0;
+            const leftExtra = cinemaGeminiRing.offsetParent !== null
+              ? Math.max(42, cinemaBotText.getBoundingClientRect().left - cinemaGeminiRing.getBoundingClientRect().left) : 0;
+            const blockH = m.h + 46;
+            const blockW = Math.max(m.w, iconsW);
+            const rs = Math.max(1.0, Math.min(s0, (0.84 * stz.w) / (blockW + leftExtra), (0.74 * stz.h) / blockH));
+            const fo = { h: blockH, w: blockW, leftExtra };
+            camFrameBlock(cinemaBotText, rs, 0.48, 0, null, fo);
+            await waitMs(state.thinkTime * 1000, token);
+
+            cinemaThinkingDot.style.visibility = "hidden";
+            cinemaGrokGrid.classList.remove("active");
+            cinemaGeminiArc.style.display = "none";
+
+            playBuiltinSfx("swish");
+            camFrameBlock(cinemaBotText, rs * 1.03, 0.46, 3000, "linear", fo);
+            let hlFired = false;
+            const hlOpts = {
+              ranges: hl.ranges,
+              stable: true,
+              onDone: async (ri) => {
+                hlFired = true;
+                playBuiltinSfx("hl");
+                const marks = cinemaBotText.querySelectorAll("mark.hl");
+                const el = marks[marks.length - 1];
+                const endsReply = plain.slice(hl.ranges[ri][1]).replace(/[\s.!?…]+/g, "").length === 0;
+                if (el && state.proFx) {
+                  const cur = camNow().s;
+                  const ws = Math.max(cur, Math.min(cur * 1.22, (0.68 * stz.w) / Math.max(el.offsetWidth, 30), 2.8));
+                  camZoomAbout(el, ws, 320, SMOOTH);
+                  if (!endsReply) {
+                    await waitMs(650, token);
+                    camFrameBlock(cinemaBotText, rs * 1.03, 0.46, 340, SMOOTH, fo);
+                  }
+                } else {
+                  await waitMs(200, token);
+                }
+              }
+            };
+            const speechDone = await streamGptText(cinemaBotText, plain, token, hlOpts);
+            cinemaBotIcons.classList.add("visible");
+
+            playReplySfx(step, plain);
+            if (!hlFired && state.proFx && isPunchLine(plain, step.sfx)) {
+              playImpactHit();
+              camFrameBlock(cinemaBotText, rs * 1.1, 0.46, 260, SMOOTH, fo);
+            }
+            triggerProEditFx(plain, step.sfx);
+            if (matchedMeme) showDomMemeOverlay(matchedMeme, Math.max(1400, state.pauseTime * 900));
+
+            await speechDone;
+            if (token !== runToken) throw new Error("CANCELLED");
+
+            if (state.mode === "tap") await waitForTap(token);
+            else await waitMs(state.pauseTime * 1000, token);
+          }
+        } else if (state.camera === "cinema") {
+          const matchedMeme = getMemeForStep(step, idx);
+          if (step.role === "title") {
+            cinemaContainer.style.display = "none";
+            studioContainer.style.display = "flex";
+            titleCardText.textContent = step.text;
+            showStudioScene("title");
+            if (step.sfx) playUploadedSfxByTag(step.sfx);
+            if (matchedMeme) showDomMemeOverlay(matchedMeme, 1400);
+            if (state.mode === "tap") await waitForTap(token);
+            else await waitMs(Math.max(1800, state.pauseTime * 1000), token);
+            showStudioScene("none");
+            studioContainer.style.display = "none";
+            cinemaContainer.style.display = "flex";
+          } else if (step.role === "user") {
+            // Shot 1: Clean cut to Typing Section ONLY (big centered input bar!)
+            cinemaBotIcons.classList.remove("visible");
+            cinemaContainer.style.display = "none";
+            studioContainer.style.display = "flex";
+            showStudioScene("user");
+            await typeIntoPill(studioInputText, studioMicIcon, studioVoiceWave, studioSendBtn, step.text, null, token);
+
+            // Shot 2: Smooth Zoom-Out Motion into 2-Conversation Chat Layout (Top = Me, Bottom = AI)!
+            showStudioScene("none");
+            studioContainer.style.display = "none";
+            cinemaContainer.style.display = "flex";
+            cinemaUserBubble.textContent = step.text;
+            cinemaUserRow.classList.add("show");
+            cinemaBotText.textContent = "";
+            cinemaContainer.style.transition = "none";
+            cinemaContainer.style.transformOrigin = "50% 50%";
+            if (state.shotTransition === "zoomout") {
+              cinemaContainer.style.transform = "scale(1.26)";
+              void cinemaContainer.offsetWidth;
+              cinemaContainer.style.transition = "transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)";
+              cinemaContainer.style.transform = "scale(1.0)";
+            } else {
+              // Instant hard cut: ZERO camera movement!
+              cinemaContainer.style.transform = "scale(1.0)";
+            }
+            if (step.sfx) playUploadedSfxByTag(step.sfx);
+            if (matchedMeme) {
+              showDomMemeOverlay(matchedMeme, 1350);
+              await waitMs(1350, token);
+            } else {
+              await waitMs(220, token);
+            }
+          } else {
+            // Thinking + Streaming at clean zoomed-out view (Top = Me, Bottom = ChatGPT)
+            cinemaBotText.textContent = "";
+            cinemaBotIcons.classList.remove("visible");
+            cinemaThinkingDot.style.display = activeBot === "chatgpt" ? "block" : "none";
+            cinemaGrokGrid.classList.toggle("active", activeBot === "grok");
+            cinemaGeminiRing.classList.toggle("active", activeBot === "gemini");
+            cinemaGeminiArc.style.display = "block";
+            setCinemaShot("50% 50%", 1.0, "");
+
+            await waitMs(state.thinkTime * 1000, token);
+
+            cinemaThinkingDot.style.display = "none";
+            cinemaGrokGrid.classList.remove("active");
+            cinemaGeminiArc.style.display = "none";
+
+            const speechDone = await streamGptText(cinemaBotText, step.text, token);
+            cinemaBotIcons.classList.add("visible");
+
+            // Step 3: After ChatGPT finishes typing -> Clean 2D Zoom Into ChatGPT's message!
+            setCinemaShot("50% 50%", 1.0, "");
+            if (step.sfx) playUploadedSfxByTag(step.sfx);
+            if (matchedMeme) showDomMemeOverlay(matchedMeme, Math.max(1400, state.pauseTime * 900));
+
+            await speechDone;
+            if (token !== runToken) throw new Error("CANCELLED");
+
+            if (state.mode === "tap") await waitForTap(token);
+            else await waitMs(state.pauseTime * 1000, token);
+          }
+        } else if (state.camera === "studio") {
+          if (step.role === "title") {
+            titleCardText.textContent = step.text;
+            showStudioScene("title");
+            if (step.sfx) {
+              playUploadedSfxByTag(step.sfx);
+              triggerProEditFx(step.text, step.sfx);
+            }
+            if (state.mode === "tap") await waitForTap(token);
+            else await waitMs(Math.max(1800, state.pauseTime * 1000), token);
+          } else if (step.role === "user") {
+            showStudioScene("user");
+            await typeIntoPill(studioInputText, studioMicIcon, studioVoiceWave, studioSendBtn, step.text, step.sfx, token);
+            await waitMs(200, token);
+          } else {
+            showStudioScene("gpt");
+            studioGptText.textContent = "";
+            studioGptIcons.classList.remove("visible");
+
+            if (activeBot === "gemini") {
+              studioThinkingDot.style.display = "none";
+              studioGeminiSparkle.classList.add("spinning");
+            } else {
+              studioGeminiSparkle.classList.remove("spinning");
+              studioThinkingDot.style.display = "block";
+            }
+
+            await waitMs(state.thinkTime * 1000, token);
+
+            studioThinkingDot.style.display = "none";
+            studioGeminiSparkle.classList.remove("spinning");
+
+            const speechDone = await streamGptText(studioGptText, step.text, token);
+            studioGptIcons.classList.add("visible");
+
+            if (step.sfx) playUploadedSfxByTag(step.sfx);
+            triggerProEditFx(step.text, step.sfx);
+
+            await speechDone;
+            if (token !== runToken) throw new Error("CANCELLED");
+
+            if (state.mode === "tap") await waitForTap(token);
+            else await waitMs(state.pauseTime * 1000, token);
+          }
+        } else {
+          if (step.role === "title") {
+            const card = document.createElement("div");
+            card.style.cssText = "text-align:center; padding: 14px 10px; font-weight:700; color:#9b9b9b; font-size:0.9rem; letter-spacing:0.02em;";
+            card.textContent = step.text;
+            threadMessages.appendChild(card);
+            threadMessages.scrollTop = threadMessages.scrollHeight;
+            if (step.sfx) playUploadedSfxByTag(step.sfx);
+            if (state.mode === "tap") await waitForTap(token);
+            else await waitMs(1400, token);
+          } else if (step.role === "user") {
+            await typeIntoPill(threadInputText, threadMicIcon, threadVoiceWave, threadSendBtn, step.text, step.sfx, token);
+            const row = document.createElement("div");
+            row.className = "msg-row-user";
+            const bubble = document.createElement("div");
+            bubble.className = "msg-bubble-user";
+            bubble.textContent = step.text;
+            row.appendChild(bubble);
+            threadMessages.appendChild(row);
+            threadMessages.scrollTop = threadMessages.scrollHeight;
+            await waitMs(220, token);
+          } else {
+            const row = document.createElement("div");
+            row.className = "msg-row-gpt";
+            const headerWrap = document.createElement("div");
+            headerWrap.style.cssText = "display:flex; align-items:flex-start; gap:10px; width:100%;";
+
+            let dot = null;
+            let sparkleEl = null;
+            if (activeBot === "gemini") {
+              const sWrap = document.createElement("div");
+              sWrap.innerHTML = GEMINI_SPARKLE_SVG;
+              sparkleEl = sWrap.firstElementChild;
+              sparkleEl.classList.add("spinning");
+              headerWrap.appendChild(sparkleEl);
+            } else {
+              dot = document.createElement("div");
+              dot.className = "thinking-dot";
+              headerWrap.appendChild(dot);
+            }
+
+            const textEl = document.createElement("div");
+            textEl.className = "msg-text-gpt";
+            headerWrap.appendChild(textEl);
+
+            const icons = document.createElement("div");
+            icons.className = "gpt-action-icons";
+            icons.innerHTML = ACTION_ICONS_SVG;
+
+            row.appendChild(headerWrap);
+            row.appendChild(icons);
+            threadMessages.appendChild(row);
+            threadMessages.scrollTop = threadMessages.scrollHeight;
+
+            await waitMs(state.thinkTime * 1000, token);
+            if (dot) dot.remove();
+            if (sparkleEl) sparkleEl.classList.remove("spinning");
+
+            const speechDone = await streamGptText(textEl, step.text, token);
+            icons.classList.add("visible");
+            threadMessages.scrollTop = threadMessages.scrollHeight;
+            if (step.sfx) playUploadedSfxByTag(step.sfx);
+            triggerProEditFx(step.text, step.sfx);
+
+            await speechDone;
+            if (token !== runToken) throw new Error("CANCELLED");
+
+            if (state.mode === "tap") await waitForTap(token);
+            else await waitMs(state.pauseTime * 1000, token);
+          }
+        }
+      }
+
+      stopBgmLoop();
+      resetCameraFx();
+      showDomMemeOverlay(null);
+      hudProgress.textContent = "Done";
+      stageHud.classList.add("visible");
+      clearTimeout(hudHideTimer);
+    } catch (err) {
+      if (err && err.message === "CANCELLED") return;
+      throw err;
+    }
+  }
+
+  function exitStage() {
+    runToken++;
+    stopSpeech();
+    stopBgmLoop();
+    stopActiveSfx();
+    resetCameraFx();
+    isPaused = false;
+    if (pauseResolver) { pauseResolver(); pauseResolver = null; }
+    if (tapResolver) { tapResolver(); tapResolver = null; }
+    tryExitFullscreen();
+    countdownOverlay.style.display = "none";
+    stageView.style.display = "none";
+    editorView.style.display = "flex";
+    stickyBar.style.display = "block";
+  }
+
+  document.getElementById("btnStartRecord").addEventListener("click", () => runPlayback(state.countdown));
+  document.getElementById("btnPreviewNoCountdown").addEventListener("click", () => runPlayback(false));
+  hudCornerTrigger.addEventListener("click", (e) => { e.stopPropagation(); showHudTemporarily(); });
+
+  stageView.addEventListener("click", (e) => {
+    if (e.target.closest("#stageHud") || e.target.closest("#hudCornerTrigger")) return;
+    if (tapResolver) { const r = tapResolver; tapResolver = null; r(); }
+  });
+
+  btnHudPause.addEventListener("click", (e) => {
+    e.stopPropagation();
+    isPaused = !isPaused;
+    btnHudPause.textContent = isPaused ? "Resume" : "Pause";
+    if (isPaused) {
+      stopSpeech();
+      if (bgmGainNode && audioCtx) bgmGainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.04);
+      clearTimeout(hudHideTimer);
+      stageHud.classList.add("visible");
+    } else if (pauseResolver) {
+      if (bgmGainNode && audioCtx) bgmGainNode.gain.setTargetAtTime(state.bgmVol, audioCtx.currentTime, 0.05);
+      const r = pauseResolver;
+      pauseResolver = null;
+      r();
+      showHudTemporarily();
+    }
+  });
+
+  btnHudRestart.addEventListener("click", (e) => { e.stopPropagation(); runPlayback(false); });
+  btnHudExit.addEventListener("click", (e) => { e.stopPropagation(); exitStage(); });
+
+  document.addEventListener("keydown", (e) => {
+    if (stageView.style.display !== "block") return;
+    if (e.key === "Escape") exitStage();
+    else if (e.key === " " && tapResolver) {
+      e.preventDefault();
+      const r = tapResolver;
+      tapResolver = null;
+      r();
+    }
+  });
+})();
+
+  window.__chatripLoaded = true;
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+let deferredPwaPrompt = null;
+const installBtn = document.getElementById('btnInstallPwa');
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  if (installBtn) installBtn.style.display = 'inline-flex';
+});
+if (installBtn) {
+  installBtn.addEventListener('click', async () => {
+    if (!deferredPwaPrompt) return;
+    deferredPwaPrompt.prompt();
+    await deferredPwaPrompt.userChoice;
+    deferredPwaPrompt = null;
+    installBtn.style.display = 'none';
+  });
+}
+</script>
+</body>
+</html>
